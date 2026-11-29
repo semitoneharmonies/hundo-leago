@@ -24,7 +24,7 @@ function mount(withInbox = false) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  preferences = { enabled: true, reminder: true, start: true, idle: true, end: true, win: true };
+  preferences = { enabled: true, roomCreated: false, reminder: true, start: true, idle: true, end: true, win: true };
   inbox = { notifications: [], unreadCount: 0 };
   api.read.mockImplementation(async path => path === '/notification-settings' ? { preferences: { ...preferences } } : inbox);
   api.write.mockImplementation(async (_session, path, body) => {
@@ -60,6 +60,75 @@ it('writes only Daily preferences and disabling Daily preserves the shared devic
   expect(subscription.unsubscribe).not.toHaveBeenCalled();
   expect(session.httpClient.request.mock.calls).toEqual([['/api/v1/push/settings', expect.objectContaining({ authenticated: true })]]);
   expect(permission).not.toHaveBeenCalled();
+});
+
+it('shows the server default for New rooms without writing settings or asking for permission', async () => {
+  preferences.roomCreated = true;
+  mount();
+  expect(await screen.findByRole('checkbox', { name: 'New rooms' })).toBeChecked();
+  expect(screen.getByText('New room alerts are included when app notifications are enabled. You can turn them off here. Your Daily inbox keeps every update.')).toBeInTheDocument();
+  expect(api.write).not.toHaveBeenCalled();
+  expect(permission).not.toHaveBeenCalled();
+  expect(appRegistration).not.toHaveBeenCalled();
+});
+
+it('preserves an explicit New rooms opt-out when another Daily preference changes or device alerts are enabled', async () => {
+  mount();
+  const option = await screen.findByRole('checkbox', { name: 'New rooms' });
+  expect(option).not.toBeChecked();
+  const original = { ...preferences };
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Auction starts' }));
+  await screen.findByText('Daily preferences saved.');
+  expect(api.write).toHaveBeenCalledWith(session, '/notification-settings', { preferences: { ...original, start: false } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Enable on this device' }));
+  await screen.findByText('This device is ready for push alerts.');
+  expect(preferences.roomCreated).toBe(false);
+  expect(option).not.toBeChecked();
+  expect(api.write).toHaveBeenCalledTimes(1);
+});
+
+it('saves an explicit New rooms opt-out without changing other preferences or device permission', async () => {
+  preferences.roomCreated = true;
+  mount();
+  const option = await screen.findByRole('checkbox', { name: 'New rooms' });
+  expect(option).toBeChecked();
+  const original = { ...preferences };
+  fireEvent.click(option);
+  await screen.findByText('Daily preferences saved.');
+  expect(option).not.toBeChecked();
+  expect(api.write).toHaveBeenCalledWith(session, '/notification-settings', { preferences: { ...original, roomCreated: false } });
+  expect(permission).not.toHaveBeenCalled();
+  expect(appRegistration).not.toHaveBeenCalled();
+  fireEvent.click(option);
+  await waitFor(() => expect(option).toBeChecked());
+  expect(preferences).toEqual(original);
+});
+
+it('retains the checked New rooms setting when an opt-out cannot be saved', async () => {
+  preferences.roomCreated = true;
+  api.write.mockRejectedValue(Error('offline'));
+  mount();
+  const option = await screen.findByRole('checkbox', { name: 'New rooms' });
+  fireEvent.click(option);
+  await screen.findByText('Could not save preferences. Your previous settings are still active.');
+  expect(option).toBeChecked();
+  expect(preferences.roomCreated).toBe(true);
+  expect(api.write).toHaveBeenCalledWith(session, '/notification-settings', { preferences: { ...preferences, roomCreated: false } });
+});
+
+it('shows New rooms unchecked when an older settings response omits the option', async () => {
+  delete preferences.roomCreated;
+  mount();
+  expect(await screen.findByRole('checkbox', { name: 'New rooms' })).not.toBeChecked();
+  expect(api.write).not.toHaveBeenCalled();
+});
+
+it('links a newly created room from the Daily inbox', async () => {
+  inbox = { unreadCount: 1, notifications: [{ id: 'new-room', type: 'daily_room_created', readAtMs: null,
+    createdAtMs: Date.UTC(2026, 10, 28, 20), messageData: { roomId: 'room-new', roomName: 'Saturday slate' } }] };
+  mount(true);
+  const link = await screen.findByRole('link', { name: 'Saturday slate · A new Daily room was created.' });
+  expect(link).toHaveAttribute('href', '/daily/rooms/room-new');
 });
 
 it('requests permission only after a tap and registers the device without editing Leago preferences', async () => {

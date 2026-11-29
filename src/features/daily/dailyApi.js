@@ -85,6 +85,9 @@ const historicDay = new Intl.DateTimeFormat("en-CA", { ...localDay, timeZone: "A
 // Vancouver keeps UTC-7 from the March 2026 transition, including on devices with older timezone data.
 const pacificTime = new Intl.DateTimeFormat("en-CA", { ...localTime, timeZone: "Etc/GMT+7" });
 const pacificDay = new Intl.DateTimeFormat("en-CA", { ...localDay, timeZone: "Etc/GMT+7" });
+const roomTimeOptions = { ...localTime, hour12: true, weekday: "long" };
+const historicRoomTime = new Intl.DateTimeFormat("en-CA", { ...roomTimeOptions, timeZone: "America/Vancouver" });
+const pacificRoomTime = new Intl.DateTimeFormat("en-CA", { ...roomTimeOptions, timeZone: "Etc/GMT+7" });
 
 export function formatTime(value) {
   const date = new Date(value);
@@ -94,6 +97,19 @@ export function formatTime(value) {
 export function formatDay(value) {
   const date = new Date(value);
   return (date >= permanentPacificFrom ? pacificDay : historicDay).format(date);
+}
+
+export function formatRoomTimeParts(value) {
+  const date = new Date(value);
+  const parts = Object.fromEntries((date >= permanentPacificFrom ? pacificRoomTime : historicRoomTime)
+    .formatToParts(date).map(part => [part.type, part.value]));
+  return { weekday: parts.weekday, clock: `${parts.hour}:${parts.minute}`,
+    period: parts.dayPeriod.replace(/[.\s]/g, "").toLowerCase() };
+}
+
+export function formatRoomTime(value) {
+  const { weekday, clock, period } = formatRoomTimeParts(value);
+  return `${weekday} - ${clock}${period} PT`;
 }
 
 export const phaseLabels = {

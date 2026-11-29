@@ -16,7 +16,7 @@ function message(frame, data) {
   fireEvent(window, new MessageEvent("message", { origin: window.location.origin, source: frame.contentWindow,
     data: { protocol: MR_BONI_PROTOCOL, ...data } }));
 }
-function setup({ qualifies = true, named = false, failName = false, stallName = false, failSave = false } = {}) {
+function setup({ qualifies = true, named = false, failName = false, stallName = false, failSave = false, authenticated = false } = {}) {
   let playerName = null, failedName = false, failedSave = false;
   const request = vi.fn(async (path, options) => {
     let data;
@@ -35,7 +35,7 @@ function setup({ qualifies = true, named = false, failName = false, stallName = 
     return { data };
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={queryClient}><SessionContext.Provider value={{ status: "unauthenticated", httpClient: { request } }}>
+  const view = render(<QueryClientProvider client={queryClient}><SessionContext.Provider value={{ status: authenticated ? "authenticated" : "unauthenticated", ...(authenticated ? { user: { id: "daily-only", displayName: "Daily player" } } : {}), httpClient: { request } }}>
     <MemoryRouter><PublicMrBoniPage /></MemoryRouter>
   </SessionContext.Provider></QueryClientProvider>);
   return { ...view, request };
@@ -51,6 +51,15 @@ beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
 
 describe("public Mr. Boni", () => {
+  it("lets a signed-in user without leagues open the game with only a public read", async () => {
+    const test = setup({ authenticated: true });
+    await screen.findByText("No runs yet. Be the first to play.");
+    expect(screen.getByTitle("Mr. Boni ice resurfacing game")).toBeInTheDocument();
+    expect(test.request.mock.calls.map(([path]) => path)).toEqual(["/api/v1/games/mr-boni/leaderboard"]);
+    expect(test.request.mock.calls.every(([, options]) => !options.method && !options.authenticated)).toBe(true);
+    expect(localStorage.getItem("hl:mrboni:guest:v1")).toBeNull();
+  });
+
   function pendingGuest() {
     const guest = { id: "11111111-1111-4111-8111-111111111111", key: "a".repeat(64) };
     localStorage.setItem("hl:mrboni:guest:v1", JSON.stringify(guest));

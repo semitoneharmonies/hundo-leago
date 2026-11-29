@@ -1,15 +1,14 @@
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { DailySlateGames } from "./DailySlateGames.jsx";
-import { ChevronDown, Minus, Plus, Trophy } from "lucide-react";
+import { Gavel, Minus, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
-import { SCORING_CATEGORIES } from "../../shared/scoringCategories.js";
-import { DailyScoreRoster, ScoreRosterTable, StatsCollection } from "./DailyScoreRoster.jsx";
-import { salaryText, scoreText, statText } from "./dailyScorePresentation.js";
-import { dailyNow, formatDay, formatTime, phaseLabels } from "./dailyApi.js";
+import { DailyScoreRoster, StatsCollectionLegend } from "./DailyScoreRoster.jsx";
+import { DailyStandingsTable } from "./DailyStandingsTable.jsx";
+import { DailyWinnerBanner } from "./DailyWinnerBanner.jsx";
+import { dailyNow, formatDay, formatRoomTimeParts, formatTime, phaseLabels } from "./dailyApi.js";
 import { dailyStartTimes, DAILY_AUCTION_MS } from "./dailyStartTimes.js";
 import { DailyCreateConfirmation } from "./DailyCreateConfirmation.jsx";
-import { DailyUserStripes } from "./DailyUserStripes.jsx";
 import { DailyLiveScoring } from './DailyLiveScoring.jsx';
 import "./HundoDailyRoomScreens.css";
 
@@ -30,12 +29,13 @@ const slateDayFormat = new Intl.DateTimeFormat("en-CA", { weekday: "long", month
 const slateDayLabel = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date + "T12:00:00Z"))
   ? slateDayFormat.format(new Date(date + "T12:00:00Z")) : "Game day unavailable";
 
-export function RoomCard({ room, slate, viewer, pending, onJoin }) {
+export function RoomCard({ room, slate, viewer, pending, onJoin, outlineColour }) {
   const canJoin = !room.joined && room.memberCount < room.capacity && ["waiting", "auction"].includes(room.phase);
   const owner = room.commissionerName || room.members?.find(member => member.id === room.commissionerId)?.name ||
     (viewer?.id === room.commissionerId ? viewer.displayName : null);
   const otherDay = !slate || room.date !== slate.date || formatDay(room.auctionStartsAt) !== formatDay(room.firstGameAt);
-  return <li className="hds-room-card">
+  const auctionTime = formatRoomTimeParts(room.auctionStartsAt);
+  return <li className="hds-room-card" data-room-outline={outlineColour}>
     <div className="hds-room-name"><h3>{room.name}</h3>
       {room.joined && <small className="hds-your-room">Your room</small>}
       <small className="hds-cap-choice" data-enabled={room.capBonusRatePercent > 0}
@@ -44,10 +44,15 @@ export function RoomCard({ room, slate, viewer, pending, onJoin }) {
       {room.winners?.length ? <small>Winner{room.winners.length > 1 ? "s" : ""} · {room.winners.map(w => w.name).join(" & ")}</small>
         : (room.mode === "practice" || room.phase !== "waiting") && <small>{[room.mode === "practice" && "Practice room", phaseLabels[room.phase]].filter(Boolean).join(" · ")}</small>}
     </div>
-    <div className="hds-room-cell"><span>Commish</span><strong>{owner || "—"}</strong></div>
+    <div className="hds-auction-ticket">
+      <div className="hds-ticket-stub"><Gavel aria-hidden="true"/><span>Auction</span></div>
+      <time className="hds-ticket-copy" dateTime={room.auctionStartsAt} aria-label={"Auction: " + auctionTimeLabel(room.auctionStartsAt)}>
+        <span className="hds-ticket-day">{otherDay ? formatDay(room.auctionStartsAt) : auctionTime.weekday}</span>
+        <strong className="hds-ticket-time">{auctionTime.clock}{" "}<span>{auctionTime.period} PT</span></strong>
+      </time>
+    </div>
+    <div className="hds-room-cell hds-room-commish"><span>Commish</span><strong>{owner || "—"}</strong></div>
     <div className="hds-room-cell hds-seats" aria-label={room.memberCount + " of " + room.capacity + " managers"}><span>Managers</span><strong>{room.memberCount}/{room.capacity}</strong></div>
-    <div className="hds-room-cell"><span>Auction{otherDay && " · " + formatDay(room.auctionStartsAt)}</span>
-      <strong><time dateTime={room.auctionStartsAt}>{formatTime(room.auctionStartsAt)}</time></strong></div>
     <div className="hds-row-actions">
       {canJoin && <button type="button" className="hds-button" disabled={pending} aria-label={"Join " + room.name} onClick={() => onJoin(room.id)}>Join room</button>}
       <Link className={"hds-button" + (room.joined ? " hds-button-solid" : "")} to={routePaths.dailyRoom(room.id)}>
@@ -57,7 +62,7 @@ export function RoomCard({ room, slate, viewer, pending, onJoin }) {
   </li>;
 }
 
-export function DailyLobbyScreen({ rooms = [], slate, viewer, pending = false, onJoin }) {
+export function DailyLobbyScreen({ rooms = [], outlineColours, slate, viewer, pending = false, onJoin }) {
   const byDate = new Map();
   for (const room of rooms) {
     const date = room.date || "";
@@ -69,7 +74,7 @@ export function DailyLobbyScreen({ rooms = [], slate, viewer, pending = false, o
     <header className="hds-titleband"><p>Choose a room to play or watch.</p><h1>Rooms</h1></header>
     {groups.map(([date, list]) => <section key={date} className="hds-room-group" aria-label={slateDayLabel(date) + " games"}>
       <h2>{slateDayLabel(date)} <small>games</small></h2>
-      <ul className="hds-room-cards">{list.map(room => <RoomCard key={room.id} room={room} slate={slate} viewer={viewer} pending={pending} onJoin={onJoin}/>)}</ul>
+      <ul className="hds-room-cards">{list.map(room => <RoomCard key={room.id} room={room} slate={slate} viewer={viewer} pending={pending} onJoin={onJoin} outlineColour={outlineColours?.get(room.id)}/>)}</ul>
     </section>)}
     {!rooms.length && <p className="hds-empty">No rooms are open yet. Open a room to get started.</p>}
   </section>;
@@ -192,63 +197,24 @@ function standingsMargin(members, viewerId, finished, winners) {
 }
 
 export function DailyScoreboard({ room, viewer }) {
-  const [expanded, setExpanded] = useState([]);
-  const prefix = useId();
   const members = [...room.members].sort((a,b) => (b.points ?? -Infinity) - (a.points ?? -Infinity));
   const mine = members.find(member => member.id === viewer?.id);
   const finished = room.phase === "finished";
-  const provisional = !finished && room.live?.provisionalGameCount > 0;
   const winners = room.winners || [];
-  const capBonus = room.capBonusRatePercent > 0;
   const margin = standingsMargin(members, viewer?.id, finished, winners);
   if (room.phase === "void") return <div className="hds-skin"><p className="hds-empty" role="status">This slate was cancelled. No winner was awarded.</p>
     <DailySlateGames games={room.games}/>
-    <DailyScoreRoster member={mine}/></div>;
-  const rankByPoints = new Map();
-  for (const [index, member] of members.entries()) {
-    if (!rankByPoints.has(member.points)) rankByPoints.set(member.points, index + 1);
-  }
+    <DailyScoreRoster member={mine} room={room} now={dailyNow()}/></div>;
   return <div className={"hds-skin hds-results" + (finished ? " hds-final" : "")}>
-    {finished && winners.length > 0 && <div className="hds-winner" role="status"><Trophy aria-hidden="true"/><span>{winners.length === 1 ? "Room winner" : "Joint winners"}</span>
-      <strong>{winners.map(w => w.name).join(" & ")}</strong><b className="hds-fp">{scoreText(winners[0].points)} FP</b></div>}
-    {!finished && <header className="hds-standings-title"><h2>Room standings</h2><DailySlateGames games={room.games}/><div><strong>Scoring in progress</strong><span>{provisional ? 'Scores include live NHL stats.' : 'Scores update as official game stats arrive.'}</span></div></header>}
+    {finished && winners.length > 0 && <DailyWinnerBanner winners={winners} roomName={room.name}/>}
+    {!finished && <header className="hds-standings-title"><h2>Room standings</h2><DailySlateGames games={room.games}/></header>}
     {finished && <DailySlateGames games={room.games}/>}
     {!finished && <DailyLiveScoring live={room.live}/>}
     <div className="hds-scorebook"><section className="hds-rankings hds-pane" aria-label={finished ? "Final standings" : "Room standings"}>
       {finished && <h2>Final standings</h2>}
-      <p className="hds-score-note">Expand a manager to see their players. {provisional ? 'Provisional stats may change when final stats arrive; a dash means details aren’t available yet.' : 'Partial stats include only collected games; a dash means details aren’t available yet.'}</p>
-      {capBonus && <p className="hds-score-note hds-cap-rule">Total FP includes a {room.capBonusRatePercent}% bonus per $1 unspent, applied to positive hockey FP.</p>}
-      <div className="hds-stats-legend" role="group" aria-label="Stats collection legend">
-        <span><i className="hds-stats-status" data-status="collected" aria-hidden="true"/>Collected</span>
-        <span><i className="hds-stats-status" data-status="pending" aria-hidden="true"/>Pending</span>
-        {provisional && <span><i className="hds-stats-status" data-status="provisional" aria-hidden="true"/>Provisional</span>}
-      </div>
-      <p className="hds-scroll-hint">Swipe to see all stats.</p>
-      <div className="hds-table-scroll" role="region" aria-label="Standings and player stats" tabIndex={0}>
-      <table className="hds-standings-table" aria-label="Manager rankings"><thead><tr><th scope="col">Rank</th><th scope="col" className="hds-status-column" title="Official stats collection">Stats</th><th scope="col">Manager</th>
-        {SCORING_CATEGORIES.map(({ key, abbreviation, label }) => <th key={key} scope="col" title={label}>{abbreviation}</th>)}
-        <th scope="col" className="hds-salary-column" title="Total signed salary">Salary</th><th scope="col" title="Fantasy points">Total FP</th></tr></thead>
-        <tbody>{members.map((member, index) => {
-          const open = expanded.includes(member.id);
-          const rosterId = prefix + "-roster-" + index;
-          return <Fragment key={member.id}><tr data-accent={finished ? winners.some(w => w.id === member.id) : viewer?.id === member.id}>
-            <td>{Number.isFinite(member.points) ? rankByPoints.get(member.points) : "—"}</td><td className="hds-status-column"><StatsCollection row={member}/></td><th scope="row" className="hd-user-stripe-cell"><DailyUserStripes appearance={member.dailyAppearance}/><button type="button" className="hds-score-name" aria-expanded={open} aria-controls={rosterId}
-              onClick={() => setExpanded(current => current.includes(member.id) ? current.filter(id => id !== member.id) : [...current, member.id])}>
-              <ChevronDown aria-hidden="true"/>{member.name}{member.id === viewer?.id && " (you)"}</button></th>
-            {SCORING_CATEGORIES.map(({ key }) => <td key={key}>{statText(member, key)}</td>)}
-            <td className="hds-salary-total">{salaryText(member.spent)}</td>
-            <td className="hds-fp">{scoreText(member.points)}
-              {capBonus && <small className="hds-cap-breakdown" aria-label={`Score breakdown for ${member.name}`}>
-                <span>{scoreText(member.hockeyPoints)} hockey</span>
-                <span>+{scoreText(member.capBonusPoints)} cap</span>
-                <span>({member.capBonusPercent}%)</span>
-              </small>}
-            </td>
-          </tr><tr className="hds-expanded-roster" id={rosterId} hidden={!open}><td colSpan={SCORING_CATEGORIES.length + 5}>
-            {open && <div><h3>Roster for {member.name}</h3><ScoreRosterTable member={member} detailed capBonusRatePercent={room.capBonusRatePercent}/></div>}
-          </td></tr></Fragment>;
-        })}</tbody></table></div>
+      <StatsCollectionLegend/>
+      <DailyStandingsTable room={room} viewer={viewer}/>
       {margin && <p className="hds-margin">{margin}</p>}
-    </section><DailyScoreRoster member={mine} capBonusRatePercent={room.capBonusRatePercent}/></div>
+    </section><DailyScoreRoster member={mine} capBonusRatePercent={room.capBonusRatePercent} room={room} now={dailyNow()}/></div>
   </div>;
 }

@@ -145,6 +145,44 @@ async function renderTopBar(
 }
 
 describe("top bar navigation", () => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])("offers Download App only in the mobile account menu (desktop: %s, installed: %s)", async (desktop, installed) => {
+    vi.stubGlobal("matchMedia", vi.fn(query => ({ matches: query === "(display-mode: standalone)" ? installed : query === "(min-width: 1024px)" && desktop, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    try {
+      const view = await renderTopBar("member", "member", { visibleLeagues: [], initialEntry: "/leagues", expectedLogoHref: "/leagues", openMenu: !desktop });
+      expect(document.querySelector('a[href="/install"]')).not.toBeInTheDocument();
+      if (!desktop) await view.user.click(screen.getByRole("button", { name: "Close menu" }));
+      await view.user.click(screen.getByRole("button", { name: "Account menu" }));
+      const menu = document.querySelector(".hl-account-menu");
+      expect(within(menu).getByRole("link", { name: "Play Tip Jar", exact: true })).toHaveAttribute("href", "/games/tip-jar");
+      expect(within(menu).getByRole("link", { name: "Play Mr. Boni", exact: true })).toHaveAttribute("href", "/games/mr-boni");
+      const link = within(menu).queryByRole("link", { name: "Download App", exact: true });
+      if (installed || desktop) expect(link).not.toBeInTheDocument();
+      else {
+        expect(link).toHaveAttribute("href", "/install");
+        await view.user.click(link);
+        expect(document.querySelector(".hl-account-menu")).not.toBeInTheDocument();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([false, true])("opens games from the account menu with the available league context (league selected: %s)", async (hasLeague) => {
+    const view = await renderTopBar("member", "member", {
+      visibleLeagues: hasLeague ? null : [],
+      initialEntry: hasLeague ? `/leagues/${leagueId}` : "/account",
+      expectedLogoHref: hasLeague ? `/leagues/${leagueId}` : "/leagues",
+      openMenu: false,
+    });
+    for (const [label, suffix] of [["Tip Jar", "tip-jar"], ["Mr. Boni", "mr-boni"]]) {
+      await view.user.click(screen.getByRole("button", { name: "Account menu" }));
+      const link = within(document.querySelector(".hl-account-menu")).getByRole("link", { name: `Play ${label}`, exact: true });
+      expect(link).toHaveAttribute("href", hasLeague ? `/leagues/${leagueId}/${suffix}` : `/games/${suffix}`);
+      await view.user.click(link);
+      expect(document.querySelector(".hl-account-menu")).not.toBeInTheDocument();
+    }
+  });
+
   it.each([false, true])("switches leagues from the title and restores its keyboard focus (desktop: %s)", async (desktop) => {
     const previousPreference = localStorage.getItem("hundo:league-preference:v1");
     vi.stubGlobal("matchMedia", vi.fn((query) => ({ matches: desktop && query === "(min-width: 1024px)", addEventListener: vi.fn(), removeEventListener: vi.fn() })));

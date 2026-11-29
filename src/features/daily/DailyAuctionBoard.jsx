@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Search, ChevronDown } from "lucide-react";
 import { canonicalNhlTeam } from "../../shared/nhlTeams.js";
 import { nhlTeamColours } from "../players/nhlTeamColours.js";
@@ -7,11 +7,71 @@ import { DailyPlayerName } from "./DailyPlayerName.jsx";
 import { DailyUserStripes } from "./DailyUserStripes.jsx";
 import { DailyCapJersey } from "./DailyCapJersey.jsx";
 import { MINUTE_FLOOR_VERSION, nominationMinimum, playerMinimum } from "./dailyBidMinimum.js";
+import { dailyBidAvailability } from "./dailyBidAvailability.js";
 import "./DailyAuctionBoard.css";
 
 const positionGroup = (player) => player.position === "D" ? "D" : "F";
 const searchName = (name) => name.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 const slotNames = ["F1", "F2", "F3", "D1", "D2", "Flex 1", "Flex 2"];
+const resizeQuery = "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
+function subscribeResizeLayout(callback) {
+  const media = window.matchMedia?.(resizeQuery);
+  media?.addEventListener("change", callback);
+  return () => media?.removeEventListener("change", callback);
+}
+const desktopResizeLayout = () => window.matchMedia?.(resizeQuery).matches ?? false;
+
+function usePanelResize(boardRef) {
+  const enabled = useSyncExternalStore(subscribeResizeLayout, desktopResizeLayout, () => false);
+  const [size, setSize] = useState({ extra: 0, height: null });
+  const drag = useRef(null);
+  function apply(extra, base) {
+    const next = Math.min(800, Math.max(0, extra));
+    setSize({ extra: next, height: next ? base + next : null });
+  }
+  const baseHeight = () => (boardRef.current?.getBoundingClientRect().height ?? 0) - size.extra;
+  function finish(event) {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+  return {
+    enabled, extra: size.extra, height: enabled ? size.height : null,
+    handlers: {
+      onPointerDown(event) {
+        if (!enabled || event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.focus();
+        drag.current = { pointerId: event.pointerId, y: event.clientY, extra: size.extra, base: baseHeight() };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      },
+      onPointerMove(event) {
+        const start = drag.current;
+        if (!enabled || !start || start.pointerId !== event.pointerId) return;
+        apply(start.extra + event.clientY - start.y, start.base);
+      },
+      onPointerUp: finish,
+      onPointerCancel: finish,
+      onLostPointerCapture() { drag.current = null; },
+      onKeyDown(event) {
+        const values = { ArrowDown: size.extra + 40, ArrowUp: size.extra - 40, PageDown: size.extra + 160, PageUp: size.extra - 160, Home: 0, End: 800 };
+        if (!enabled || !Object.hasOwn(values, event.key)) return;
+        event.preventDefault();
+        apply(values[event.key], baseHeight());
+      },
+    },
+  };
+}
+
+function PanelResizeHandle({ name, prefix, resize }) {
+  if (!resize.enabled) return null;
+  return <div className="hda-resize-handle" role="separator" tabIndex={0} aria-orientation="horizontal"
+    aria-label={"Resize " + name} aria-controls={`${prefix}-pool ${prefix}-auctions`}
+    aria-valuemin={0} aria-valuemax={800} aria-valuenow={resize.extra}
+    aria-valuetext={resize.extra ? `${resize.extra} pixels taller than the default height` : "Default height"}
+    aria-description="Resizes both auction panels. Drag or use Up and Down arrows. Home restores the default height."
+    title="Drag to resize both panels · Arrow keys resize · Home resets" {...resize.handlers}><span aria-hidden="true"/></div>;
+}
 
 function BidEntry({ player, cap, minBid, rising, pending, error, disabled, prefix, returnFocusRef, onBid, onCancel }) {
   const [amount, setAmount] = useState("");
@@ -73,7 +133,7 @@ function BidEntry({ player, cap, minBid, rising, pending, error, disabled, prefi
   </dialog>;
 }
 
-function PlayerPool({ room, prefix, bidButton, minBid }) {
+function PlayerPool({ room, prefix, bidButton, minBid, resize }) {
   const [search, setSearch] = useState("");
   const [position, setPosition] = useState("all");
   const [team, setTeam] = useState("all");
@@ -115,13 +175,16 @@ function PlayerPool({ room, prefix, bidButton, minBid }) {
         <span className="hda-pool-warning-full">Projected skaters can be scratched before puck drop.</span>
         <span className="hda-pool-warning-short">Lineups may change.</span>
       </p>}
+    <PanelResizeHandle name="Player pool" prefix={prefix} resize={resize}/>
   </section>;
 }
 
-function Auctions({ room, prefix, bidButton }) {
+function Auctions({ room, prefix, bidButton, resize }) {
   const [, tick] = useReducer((value) => value + 1, 0);
   const now = dailyNow();
   const active = room.auctions.length > 0;
+  const bids = dailyBidAvailability(room, now);
+  const blocked = bids.open && !bids.canBidAdditional;
   const auctionCutoff = "the room’s auction closes";
   const auctionRule = "Bids stay sealed. Each auction lasts two minutes or until " + auctionCutoff + ", whichever comes first.";
   useEffect(() => {
@@ -131,7 +194,11 @@ function Auctions({ room, prefix, bidButton }) {
   }, [active]);
   return <section className="hda-panel hda-live" id={prefix + "-auctions"} tabIndex="-1" aria-labelledby={prefix + "-auctions-title"}>
     <header className="hda-panel-head"><h2 id={prefix + "-auctions-title"}>Live auctions</h2>
-      <strong className="hda-live-count">{room.auctions.length}</strong></header>
+      <strong className="hda-live-count">{room.auctions.length}</strong>
+      {room.joined && <span className="hda-your-bids" aria-label="Your active bids" aria-live="polite" aria-atomic="true" data-blocked={blocked}
+        title={!bids.open ? "Bidding is not open." : blocked ? "No additional player fits the current minimum, cap and roster limits." : "You can bid on another eligible player."}>
+        <span>Your bids <b>{bids.count}</b></span>{blocked ? <small>No more bids</small> : !bids.open && <small>Not open</small>}
+      </span>}</header>
     {!active && <p className="hda-empty">No active player auctions.</p>}
     <ul className="hda-lots" aria-label="Live player auctions">{room.auctions.map((player) => {
       const seconds = Math.max(0, Math.ceil((Date.parse(player.endsAt) - now) / 1000));
@@ -153,6 +220,7 @@ function Auctions({ room, prefix, bidButton }) {
       <span className="hda-rule-full">{auctionRule}</span>
       <span className="hda-rule-compact">Sealed bids · 2 min or roster lock.</span>
     </p>
+    <PanelResizeHandle name="Live auctions" prefix={prefix} resize={resize}/>
   </section>;
 }
 
@@ -208,6 +276,7 @@ export function AuctionBoard({ room, session, command }) {
   const [selection, setSelection] = useState(null);
   const [activePanel, setActivePanel] = useState(0);
   const boardRef = useRef(null);
+  const resize = usePanelResize(boardRef);
   const bidTriggerRef = useRef(null);
   const [, tick] = useReducer(value => value + 1, 0);
   const now = dailyNow();
@@ -262,13 +331,14 @@ export function AuctionBoard({ room, session, command }) {
             boardRef.current?.children[index]?.scrollIntoView({ block: "nearest", inline: "start", behavior: "instant" });
           }}>{label}</a>)}
     </nav>
-    <div ref={boardRef} className="hda-board" onScroll={event => {
+    <div ref={boardRef} className="hda-board" data-resized={resize.height ? "true" : undefined}
+      style={resize.height ? { height: resize.height } : undefined} onScroll={event => {
       const board = event.currentTarget;
       const panelWidth = board.children[1].offsetLeft - board.children[0].offsetLeft;
       setActivePanel(Math.round(board.scrollLeft / panelWidth));
     }}>
-      <PlayerPool room={room} prefix={prefix} bidButton={bidButton} minBid={minBid} />
-      <Auctions room={room} prefix={prefix} bidButton={bidButton} />
+      <PlayerPool room={room} prefix={prefix} bidButton={bidButton} minBid={minBid} resize={resize}/>
+      <Auctions room={room} prefix={prefix} bidButton={bidButton} resize={resize}/>
       <Roster room={room} viewer={session.user.id} />
     </div>
     {live && selectedPlayer && <BidEntry key={selectedPlayer.id} player={selectedPlayer} prefix={prefix}

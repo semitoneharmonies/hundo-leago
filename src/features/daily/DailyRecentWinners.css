@@ -1,0 +1,10 @@
+.hd-recent-winners { display:grid; gap:12px; margin-bottom:22px; }
+.hd-recent-winners-error { margin-bottom:16px; color:#c5b3cb; }
+.hd-site .hd-winner-history-link {
+  border:0; background:transparent; padding:2px 0; color:#f4dfb1;
+  font:500 .75rem/1.4 var(--hl-font-body); text-transform:none; letter-spacing:0;
+  text-decoration:underline; text-underline-offset:3px; cursor:pointer;
+}
+.hd-site .hd-winner-history-link:hover { color:#fff4d1; }
+#daily-history { scroll-margin-top:95px; }
+@media(max-width:640px) { .hd-recent-winners { margin-bottom:16px; } }

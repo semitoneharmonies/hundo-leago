@@ -8,6 +8,8 @@ import { DailyHeader } from "./DailyHeader.jsx";
 import { DailyReminders } from "./DailyReminders.jsx";
 import { DailyRoom } from "./DailyRoom.jsx";
 import { DailyHistory } from "./DailyHistory.jsx";
+import { DailyLeaderboard } from "./DailyLeaderboard.jsx";
+import { DailyRecentWinners } from "./DailyRecentWinners.jsx";
 import { DailyProfile } from "./DailyProfile.jsx";
 import { DailyNotifications } from "./DailyNotifications.jsx";
 import { DailyHelp } from "./DailyHelp.jsx";
@@ -63,10 +65,13 @@ function DailyDesk({ session, screen, roomId }) {
   }, [lobby.data]);
   const today = slateOptions?.find(option => option.day === "today")?.date ?? practiceSlate?.date ?? clockDay;
   const currentRooms = rooms.filter(room => !isDailyHistoryRoom(room, today));
-  const historyRooms = rooms.filter(room => isDailyHistoryRoom(room, today));
   const viewingHistoryRoom = isDailyHistoryRoom(rooms.find(room => room.id === roomId) ?? {}, today);
   const otherVisibleRooms = roomId && !viewingHistoryRoom ? currentRooms.filter(room => room.joined && room.id !== roomId) : [];
   const roomOutlines = assignRoomOutlineColours(roomId ? [roomId, ...otherVisibleRooms.map(room => room.id)] : []);
+  const joinedRoomIds = currentRooms.filter(room => room.joined).map(room => room.id);
+  // Preview the same stack each card opens, including joined rooms no longer shown as lobby cards.
+  const lobbyRoomOutlines = new Map(screen === "lobby" ? currentRooms.map(room =>
+    [room.id, assignRoomOutlineColours([room.id, ...joinedRoomIds]).get(room.id)]) : []);
   const options = slateOptions ?? (slate ? [{ ...slate, status: "open" }] : []);
   const showCreateLinks = screen === "lobby" || ["auction", "waiting"].includes(rooms.find(room => room.id === roomId)?.phase);
   useEffect(() => {
@@ -78,7 +83,6 @@ function DailyDesk({ session, screen, roomId }) {
     <nav className="hd-nav hd-nav-actions" aria-label="Daily navigation">
       {screen !== "lobby" && <Link className="hd-action hd-back" to={routePaths.daily}>
         <ArrowLeft size={15} aria-hidden="true" />All rooms</Link>}
-      {screen !== "history" && <Link className="hd-history-link" to={routePaths.dailyHistory}>View your Hundo Daily history</Link>}
       <DailySoundToggle auctioneer />
       <DailySoundToggle />
       <DailyHelp />
@@ -93,14 +97,16 @@ function DailyDesk({ session, screen, roomId }) {
       {mutation.isError && <p className="hd-error" role="alert">{mutation.error.message}</p>}
       {lobby.isPending && !roomId && <p role="status">Loading rooms…</p>}
       {screen === "lobby" && lobby.data && <>
+        <DailyRecentWinners session={session}/>
         <DailyLobbyAudio rooms={currentRooms} viewerId={session.user.id}/>
-        <DailyLobbyScreen rooms={currentRooms} slate={slate} viewer={session.user} pending={mutation.isPending}
+        <DailyLobbyScreen rooms={currentRooms.filter(room => room.phase !== "finished")} outlineColours={lobbyRoomOutlines} slate={slate} viewer={session.user} pending={mutation.isPending}
           onJoin={(id) => mutation.mutate({ path: roomPath(id) + "/join", body: {} })} />
         {!slate && (options.length ? options.map(option => <p className="hd-note" key={option.date} role="status">
           {dayNames[option.day]} · {formatDay(option.date + "T12:00:00Z")} · {slateMessages[option.status]}</p>)
           : <p className="hd-note" role="status">{lobby.data.slateUnavailable ? slateMessages.unavailable : "No upcoming NHL games are available."}</p>)}
+        <div className="hd-lobby-results"><DailyHistory session={session}/><DailyLeaderboard session={session}/></div>
       </>}
-      {screen === "history" && lobby.data && <DailyHistory rooms={historyRooms} viewer={session.user}/>}
+      {screen === "history" && <DailyHistory session={session}/>}
       {screen === "profile" && <DailyProfile session={session}/>}
       {screen === "notifications" && <DailyNotifications session={session}/>}
       {creating && lobby.data && <DailyCreateScreen key={screen} options={options}

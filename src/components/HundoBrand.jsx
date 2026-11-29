@@ -15,8 +15,12 @@ export function HundoBrand({ mode, homeTarget, switchTarget, homeTitle }) {
     <Link className="hl-mode-toggle" to={switchTarget} state={{ hundoBrandFrom: mode }}
       onClick={event => { void switchHundoScreen(event, { mode, to: switchTarget, navigate }); }}
       aria-label={switchLabel} title={switchLabel}>
-      <span className="hl-mode-badge hl-mode-badge--leago" aria-hidden="true">HL</span>
-      <span className="hl-mode-badge hl-mode-badge--daily" aria-hidden="true">HD</span>
+      <span className="hl-mode-tile" data-product="leago" aria-hidden="true">
+        <span className="hl-mode-badge hl-mode-badge--leago">HL</span>
+      </span>
+      <span className="hl-mode-tile" data-product="daily" aria-hidden="true">
+        <span className="hl-mode-badge hl-mode-badge--daily">HD</span>
+      </span>
     </Link>
     <Link className="hl-brand__name hl-wordmark" to={homeTarget} aria-label={name} title={homeTitle || name}>
       <span className="hl-wordmark__label hl-wordmark__label--leago" aria-hidden="true">Hundo<b>·</b>Leago</span>

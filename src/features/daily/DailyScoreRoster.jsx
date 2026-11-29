@@ -1,23 +1,21 @@
 import { SCORING_CATEGORIES } from "../../shared/scoringCategories.js";
-import { salaryText, scoreText, statText } from "./dailyScorePresentation.js";
-import { hasProvisionalStats } from './dailyLiveScoring.js';
+import { bonusPercentText, bonusPointsText, collectionLabels, collectionStatus, salaryText, scoreText, statText } from "./dailyScorePresentation.js";
 import { DailyPlayerName } from "./DailyPlayerName.jsx";
+import "./DailyStandings.css";
 
 const slotNames = ["F1", "F2", "F3", "D1", "D2", "Flex 1", "Flex 2"];
-const collectionStates = {
-  pending: "Stats pending",
-  partial: "Stats pending: partially collected",
-  collected: "Stats collected",
-  unavailable: "Stats pending: details unavailable",
-};
-
-export function StatsCollection({ row }) {
-  const status = Object.hasOwn(collectionStates, row?.statsStatus) ? row.statsStatus : "unavailable";
-  const provisional = hasProvisionalStats(row);
-  const label = (provisional ? 'Provisional stats · ' : '') + collectionStates[status];
+export function StatsCollection({ row, room, now }) {
+  const status = collectionStatus(row, room, now);
+  const label = collectionLabels[status];
   const games = Number.isInteger(row?.gamesCollected) && Number.isInteger(row?.gamesExpected)
     ? ` (${row.gamesCollected} of ${row.gamesExpected} games)` : "";
-  return <span className="hds-stats-status" data-status={provisional ? 'provisional' : status === "collected" ? "collected" : "pending"} role="img" aria-label={label + games} title={label + games}/>;
+  return <span className="hds-stats-status hds-collection-dot" data-status={status} role="img" aria-label={label + games} title={label + games}/>;
+}
+
+export function StatsCollectionLegend() {
+  return <div className="hds-stats-legend" role="group" aria-label="Stats collection legend">
+    {["notStarted", "collecting", "collected"].map(status => <span key={status}><i className="hds-stats-status hds-collection-dot" data-status={status} aria-hidden="true"/>{collectionLabels[status]}</span>)}
+  </div>;
 }
 
 function rosterSlots(roster = []) {
@@ -31,36 +29,48 @@ function rosterSlots(roster = []) {
   return slots;
 }
 
-export function ScoreRosterTable({ member, detailed = false, capBonusRatePercent = 0 }) {
+function RosterPlayer({ player }) {
+  return player ? <><strong><DailyPlayerName player={player}/></strong><small>{player.team} · {player.position === "D" ? "D" : "F"}</small></> : <span className="hds-empty-slot">Empty slot</span>;
+}
+
+export function StandingsRosterRows({ member, detailed = true, room, now }) {
+  return rosterSlots(member.roster).map((player, index) => <tr key={slotNames[index]} className="hds-player-row">
+    <td className="hds-roster-slot">{slotNames[index]}</td>
+    <td className="hds-status-column">{player ? <StatsCollection row={player} room={room} now={now}/> : "—"}</td>
+    <th scope="row" className="hds-roster-player"><RosterPlayer player={player}/></th>
+    {detailed && SCORING_CATEGORIES.map(({ key }) => <td key={key}>{player ? statText(player, key) : "—"}</td>)}
+    <td>{salaryText(player?.price)}</td><td>—</td><td className="hds-fp">{player ? scoreText(player.points) : "—"}</td>
+  </tr>);
+}
+
+export function ScoreRosterTable({ member, detailed = false, capBonusRatePercent = 0, room, now }) {
+  const capBonus = capBonusRatePercent > 0;
   return <table className={"hds-roster-table" + (detailed ? " hds-roster-table-detailed" : "")}>
     <caption className="hds-visually-hidden">{detailed ? "Roster for " + member.name : "Your roster slots"}</caption>
     <thead><tr><th scope="col">Slot</th><th scope="col">Player</th>
       {detailed && SCORING_CATEGORIES.map(({ key, abbreviation, label }) => <th key={key} scope="col" title={label}>{abbreviation}</th>)}
-      <th scope="col" title="Official stats collection">Stats</th><th scope="col">Salary</th><th scope="col" title="Fantasy points">FP</th>
+      <th scope="col" title="Stats collection">Stats</th><th scope="col">Salary</th>{capBonus && <th scope="col">Cap bonus</th>}<th scope="col" title="Fantasy points">FP</th>
     </tr></thead>
     <tbody>{rosterSlots(member.roster).map((player, index) => <tr key={slotNames[index]}>
       <th scope="row">{slotNames[index]}</th>
-      <td className="hds-roster-player">{player ? <><strong><DailyPlayerName player={player}/></strong><small>{player.team} · {player.position === "D" ? "D" : "F"}</small></> : <span className="hds-empty-slot">Empty slot</span>}</td>
+      <td className="hds-roster-player"><RosterPlayer player={player}/></td>
       {detailed && SCORING_CATEGORIES.map(({ key }) => <td key={key}>{player ? statText(player, key) : "—"}</td>)}
-      <td>{player ? <StatsCollection row={player}/> : "—"}</td>
+      <td>{player ? <StatsCollection row={player} room={room} now={now}/> : "—"}</td>
       <td>{salaryText(player?.price)}</td>
+      {capBonus && <td>—</td>}
       <td className="hds-fp">{player ? scoreText(player.points) : "—"}</td>
     </tr>)}</tbody>
-    <tfoot>{capBonusRatePercent > 0 && <>
-      <tr className="hds-cap-subtotal"><th scope="row" colSpan={detailed ? SCORING_CATEGORIES.length + 4 : 4}>Hockey FP</th>
-        <td className="hds-fp">{scoreText(member.hockeyPoints)}</td></tr>
-      <tr className="hds-cap-subtotal"><th scope="row" colSpan={detailed ? SCORING_CATEGORIES.length + 4 : 4}>Cap bonus ({member.capBonusPercent}%)</th>
-        <td className="hds-fp">+{scoreText(member.capBonusPoints)}</td></tr>
-    </>}<tr><th scope="row" colSpan={detailed ? SCORING_CATEGORIES.length + 3 : 3}>Team total</th>
-      <td className="hds-salary-total">{salaryText(member.spent)}</td>
+    <tfoot><tr><th scope="row" colSpan={detailed ? SCORING_CATEGORIES.length + 3 : 3}>Team total</th>
+      <td className="hds-salary-total">{salaryText(member.spent)}{capBonus && <small className="hds-salary-bonus">{bonusPercentText(member.capBonusPercent)}</small>}</td>
+      {capBonus && <td className="hds-cap-bonus">{bonusPointsText(member.capBonusPoints)}</td>}
       <td className={detailed ? "hds-fp" : "hds-team-total"}>{scoreText(member.points)} {detailed ? "FP" : <small>FP</small>}</td></tr></tfoot>
   </table>;
 }
 
-export function DailyScoreRoster({ member, capBonusRatePercent = 0 }) {
+export function DailyScoreRoster({ member, capBonusRatePercent = 0, room, now }) {
   return <section className="hds-own-roster hds-pane" aria-label="Your roster">
     <h2>Your roster</h2>
-    {member ? <div className="hds-table-scroll" role="region" aria-label="Your roster details" tabIndex={0}><ScoreRosterTable member={member} capBonusRatePercent={capBonusRatePercent}/></div>
-      : <p className="hds-empty">You aren’t a participant in this room, so you don’t have a roster here. Expand a manager in the standings to view their players.</p>}
+    {member ? <div className="hds-table-scroll" role="region" aria-label="Your roster details" tabIndex={0}><ScoreRosterTable member={member} capBonusRatePercent={capBonusRatePercent} room={room} now={now}/></div>
+      : <p className="hds-empty">You aren’t a participant in this room, so you don’t have a roster here.</p>}
   </section>;
 }

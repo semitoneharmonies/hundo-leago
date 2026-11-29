@@ -1,8 +1,8 @@
 import { useEffect, useReducer, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
-import { dailyKey, dailyNow, dailyRead, dailyWrite, formatDay, formatTime, phaseLabels, rememberParticipation, roomPath } from "./dailyApi.js";
+import { dailyKey, dailyNow, dailyRead, dailyWrite, formatDay, formatTime, formatRoomTime, phaseLabels, rememberParticipation, roomPath } from "./dailyApi.js";
 import { AuctionBoard } from "./DailyAuctionBoard.jsx";
 import { DailyScoreboard } from "./HundoDailyRoomScreens.jsx";
 import { useDailyRoomAudio } from "./dailyAudioContext.js";
@@ -81,7 +81,12 @@ export function DailyRoom({ session, roomId, primary = false, outlineColour }) {
       <span>Commish <b>{commish ?? "—"}</b></span>
       <span>{room.memberCount}/{room.capacity} managers</span>
       {bidding ? <RoomClock room={room} /> : <strong className="hd-room-status">{phaseLabels[room.phase]}</strong>}
+      {bidding && <div className="hd-room-schedule" role="group" aria-label="Auction schedule">
+        <span><b>Auction:</b> <time dateTime={room.auctionStartsAt}>{formatRoomTime(room.auctionStartsAt)}</time></span>
+        <span><b>Puck Drop:</b> <time dateTime={room.firstGameAt}>{formatRoomTime(room.firstGameAt)}</time></span>
+      </div>}
     </header>
+    {bidding && room.games?.length > 0 && <div className="hd-room-slate"><DailySlateGames games={room.games}/></div>}
     {!room.joined && <p className="hd-note hd-room-footnote">Watching as a spectator.</p>}
     {result.isError && <p className="hd-error" role="alert">Room updates paused. {result.error.message}{" "}
       <button className="hd-action" onClick={() => result.refetch()}>Retry</button></p>}
@@ -90,14 +95,6 @@ export function DailyRoom({ session, roomId, primary = false, outlineColour }) {
       onClick={() => command.mutate({ action: "join" })}>Join room</button>}
     {bidding ? <>
       <DailyAuctionOpeningBanner room={room} viewerId={session.user.id}/>
-      {room.phase === "waiting" && <section className="hd-waiting" aria-label="Auction schedule">
-        <div><h2>{formatDay(room.firstGameAt)}</h2>
-          <p>Auction opens <strong>{formatDay(room.auctionStartsAt)} · {formatTime(room.auctionStartsAt)}</strong> · Rosters lock <strong>{formatDay(room.auctionEndsAt ?? room.firstGameAt)} · {formatTime(room.auctionEndsAt ?? room.firstGameAt)}</strong> · Puck drop <strong>{formatDay(room.firstGameAt)} · {formatTime(room.firstGameAt)}</strong></p></div>
-        <DailySlateGames games={room.games}/>
-        {room.joined && room.mode !== "practice" && <p className="hd-note">Reminder 10 minutes before bidding opens.{" "}
-          <Link to={routePaths.dailyNotifications}>Daily notifications</Link></p>}
-      </section>}
-      {room.phase === "auction" && <div className="hd-room-slate"><DailySlateGames games={room.games}/></div>}
       <AuctionBoard room={room} session={session} command={command} />
       <details className="hd-participants" open={room.phase === "waiting"}>
         <summary>Participants · {room.memberCount}</summary>

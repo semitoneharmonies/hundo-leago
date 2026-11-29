@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronDown, LogOut } from "lucide-react";
+import { Bell, ChevronDown, Download, LogOut } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
 import QuoteTicker from "../../components/QuoteTicker.jsx";
 import { HundoBrand } from "../../components/HundoBrand.jsx";
+import { AccountMiniGamesLinks } from "../../components/AccountMiniGamesLinks.jsx";
 import { dailyRead } from "./dailyApi.js";
 import { useSession } from "../session/sessionContext.js";
+import { useInstalledApp } from "../install/useInstalledApp.js";
+import { useDesktopLayout } from "../../shared/useDesktopLayout.js";
 
 export function DailyHeader() {
   const session = useSession();
+  const installed = useInstalledApp();
+  const desktop = useDesktopLayout();
   const { pathname } = useLocation();
   const [accountOpen, setAccountOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -85,6 +90,10 @@ export function DailyHeader() {
             </div>
             <Link to={routePaths.account}>Account and team settings</Link>
             <Link to={routePaths.dailyProfile} onClick={() => setAccountOpen(false)}>Daily stripes</Link>
+            <AccountMiniGamesLinks onSelect={() => setAccountOpen(false)} />
+            {!desktop && !installed && <Link to={routePaths.install} onClick={() => setAccountOpen(false)}>
+              <Download aria-hidden="true" /> Download App
+            </Link>}
             <button type="button" className="hl-account-menu__signout" disabled={signingOut} onClick={signOut}>
               <LogOut aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}
             </button>

@@ -1,0 +1,26 @@
+.hds-standings-table.hds-contiguous { min-width:960px; table-layout:auto; }
+.hds-standings-table.hds-standings-compact { min-width:480px; }
+.hds-contiguous > thead > tr > :is(.hds-salary-column,.hds-cap-column) { width:auto; }
+.hds-contiguous > tbody > .hds-player-row { background:#081322; }
+.hds-contiguous > tbody > .hds-player-row > :is(td,th) { padding-block:7px; }
+.hds-contiguous > tbody > .hds-player-row > .hds-roster-player { padding-left:23px; text-align:left; }
+.hds-contiguous .hds-roster-slot { color:var(--hds-dim,#a1b0c5); white-space:nowrap; }
+.hds-contiguous > .hds-roster-rows > tr:last-child > :is(td,th) { border-bottom:2px solid var(--hds-border,#334259); }
+.hds-contiguous .hds-roster-player strong { font-size:.75rem; }
+.hds-skin .hds-contiguous > thead > tr > th:last-child,
+.hds-skin .hds-contiguous > tbody > tr > td:last-child { position:sticky; right:0; z-index:1; background:var(--hds-panel,#0c1729); box-shadow:-5px 0 8px #0003; }
+.hds-skin .hds-contiguous > tbody > tr[data-accent="true"] > td:last-child { background:#282035; }
+.hds-skin .hds-contiguous > tbody > .hds-player-row > td:last-child { background:#081322; }
+.hds-skin .hds-salary-bonus { display:block; color:#c9a7e8; font:500 .6875rem/1.4 var(--hds-body); white-space:nowrap; }
+.hds-skin .hds-cap-bonus { color:#d9b8f4; white-space:nowrap; text-align:right; }
+.hds-stats-status.hds-collection-dot { width:10px; height:10px; flex-basis:10px; background:#a9b8d1; box-shadow:0 0 6px #a9b8d166; }
+.hds-stats-status.hds-collection-dot[data-status="notStarted"] { background:#63b7ff; box-shadow:0 0 7px #63b7ff99; }
+.hds-stats-status.hds-collection-dot[data-status="collecting"] { background:#ffca54; box-shadow:0 0 8px #ffca54aa; }
+.hds-stats-status.hds-collection-dot[data-status="collected"] { background:#5ef2a4; box-shadow:0 0 8px #5ef2a499; }
+@media (orientation:landscape) and (max-height:540px) and (max-width:1180px) {
+  .hds-standings-table.hds-contiguous:not(.hds-standings-compact) { min-width:0; table-layout:fixed; }
+  .hds-contiguous .hds-roster-slot { white-space:normal; }
+  .hds-contiguous:not(.hds-standings-compact) > thead > tr > .hds-cap-column { width:8%; }
+  .hds-skin .hds-contiguous:not(.hds-standings-compact) > thead > tr > th:last-child,
+  .hds-skin .hds-contiguous:not(.hds-standings-compact) > tbody > tr > td:last-child { position:static; box-shadow:none; }
+}

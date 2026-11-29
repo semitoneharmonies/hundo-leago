@@ -48,6 +48,7 @@ import { useDesktopLayout } from "../shared/useDesktopLayout.js";
 import { useInstalledApp } from "../features/install/useInstalledApp.js";
 import { KittyPaymentFlag } from "./KittyPaymentFlag.jsx";
 import { MiniGamesLinks } from "./MiniGamesLinks.jsx";
+import { AccountMiniGamesLinks } from "./AccountMiniGamesLinks.jsx";
 import { TipJarNavLabel } from "./TipJarNavLabel.jsx";
 
 function leagueIdFromPathname(pathname) {
@@ -418,7 +419,6 @@ function TopBar({ freezeBanner }) {
                       />
                     </>
                   )}
-                  {!installed && <MenuLink icon={Download} label="Install Hundo Leago" description="iPhone and Android instructions" to={routePaths.install} active={location.pathname === routePaths.install} onSelect={closeMenus} />}
                   {session.status !== "authenticated" && (
                     <MenuLink
                       icon={UserRound}
@@ -544,6 +544,10 @@ function TopBar({ freezeBanner }) {
                     <Link to={routePaths.account} onClick={closeMenus}>
                       Account and team settings
                     </Link>
+                    <AccountMiniGamesLinks leagueId={leagueId} onSelect={closeMenus} />
+                    {!desktop && !installed && <Link to={routePaths.install} onClick={closeMenus}>
+                      <Download aria-hidden="true" /> Download App
+                    </Link>}
                     <button
                       type="button"
                       className="hl-account-menu__signout"

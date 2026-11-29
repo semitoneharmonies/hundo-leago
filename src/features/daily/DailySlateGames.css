@@ -3,9 +3,16 @@
 .hd-slate-games ul { display:flex; flex-wrap:wrap; gap:5px 14px; list-style:none; padding:0; margin:0; }
 .hd-slate-games li { white-space:nowrap; font-size:11px; line-height:1.5; font-weight:500; color:var(--text,#dbe4f0); }
 .hd-slate-games li span { color:var(--muted,#a6b3c6); }
-.hd-room-slate { padding:8px 14px 12px; }
-.hd-waiting .hd-slate-games { flex-basis:280px; }
+.hd-room-slate {
+  padding:8px 16px; border-bottom:1px solid #28505a;
+  background:linear-gradient(110deg,#10333d,#122735 80%);
+}
+.hd-room-slate .hd-slate-label { color:#83cbd6; font-weight:600; }
+.hd-room-slate .hd-slate-games li { color:#d7eef1; }
+.hd-room-slate .hd-slate-games li span { color:#86adba; }
 .hds-standings-title { flex-wrap:wrap; gap:10px 20px; }
 .hds-standings-title > .hd-slate-games { display:flex; flex-direction:row; align-items:center; text-align:left; }
 .hds-final > .hd-slate-games { margin:12px 0; }
 @media(max-width:600px) { .hd-slate-games { flex-basis:100%; } .hd-slate-games ul { gap:4px 12px; } }
+@media(max-width:680px) { .hd-room-slate { padding:7px 12px; } }
+@media(max-height:540px) and (orientation:landscape) { .hd-room-slate { padding:4px 8px; } }

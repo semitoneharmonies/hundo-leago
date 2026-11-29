@@ -26,7 +26,9 @@ test("product pill keeps its geometry and wipes the whole screen in both directi
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/daily/create");
     const brand = page.locator(".hl-wordmark");
-    await expect(brand).toBeVisible();
+    const showsWordmark = width >= 1024;
+    if (showsWordmark) await expect(brand).toBeVisible();
+    else await expect(brand).toBeHidden();
     await page.evaluate(() => document.fonts.ready);
     const dailyBox = await brand.boundingBox();
     const dailyToggle = await page.locator(".hl-mode-toggle").boundingBox();
@@ -38,21 +40,39 @@ test("product pill keeps its geometry and wipes the whole screen in both directi
     await expectScreenWipe(page, testInfo.outputPath(`wipe-to-leago-${width}.png`));
     const leagoBox = await brand.boundingBox();
     const leagoToggle = await page.locator(".hl-mode-toggle").boundingBox();
-    expect(Math.abs(leagoToggle.x - dailyToggle.x)).toBeLessThanOrEqual(2);
+    // The mobile Leago header reserves a navigation column before its brand.
+    if (width >= 861) expect(Math.abs(leagoToggle.x - dailyToggle.x)).toBeLessThanOrEqual(2);
+    for (const toggleBox of [dailyToggle, leagoToggle]) {
+      expect(toggleBox.x).toBeGreaterThanOrEqual(0);
+      expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(width);
+    }
     expect(Math.abs(leagoToggle.width - dailyToggle.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(leagoBox.x - dailyBox.x)).toBeLessThanOrEqual(2);
-    expect(Math.abs(leagoBox.width - dailyBox.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(leagoToggle.height - dailyToggle.height)).toBeLessThanOrEqual(2);
+    if (showsWordmark) {
+      expect(Math.abs(leagoBox.x - dailyBox.x)).toBeLessThanOrEqual(2);
+      expect(Math.abs(leagoBox.width - dailyBox.width)).toBeLessThanOrEqual(2);
+    } else {
+      expect(dailyBox).toBeNull();
+      expect(leagoBox).toBeNull();
+    }
     await page.getByRole("link", { name: "Switch to Hundo Daily" }).click();
     await expect(page).toHaveURL(/\/daily$/);
     await expectScreenWipe(page, testInfo.outputPath(`wipe-to-daily-${width}.png`));
     const active = await page.locator(".hl-mode-badge--daily").boundingBox();
     const inactive = await page.locator(".hl-mode-badge--leago").boundingBox();
-    expect(active.width).toBeGreaterThan(inactive.width);
+    expect(active.width).toBeCloseTo(inactive.width, 1);
+    expect(active.height).toBeCloseTo(inactive.height, 1);
+    expect(active.width).toBeCloseTo(active.height, 1);
+    const railHeight = await page.locator(".hl-mode-toggle").evaluate(el => Number.parseFloat(getComputedStyle(el, "::before").height));
+    expect(railHeight).toBeGreaterThan(0);
+    expect(railHeight).toBeLessThan(active.height);
+    await expect(page.locator(".hl-mode-badge--daily")).toHaveCSS("background-color", "rgb(145, 61, 135)");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: testInfo.outputPath(`pill-${width}.png`), fullPage: true });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(page.locator(".hl-wordmark__label--daily")).toHaveCSS("animation-name", "none");
-    await page.getByRole("link", { name: "Hundo Daily", exact: true }).click();
+    if (showsWordmark) await page.getByRole("link", { name: "Hundo Daily", exact: true }).click();
+    else await expect(brand).toHaveAttribute("href", "/daily");
     await expect(page).toHaveURL(/\/daily$/);
   }
 });
@@ -92,6 +112,78 @@ test("rapid toggles and back navigation leave no screen overlay behind", async (
   await expect(page).toHaveURL(/\/daily\/create$/);
   await expect(page.locator(".hl-screen-wave")).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveAttribute("data-hundo-wave");
+});
+
+test("Quick squish meets at 180ms, compresses at 220ms, and navigates after 500ms in both directions", async ({ page }) => {
+  await installHeaderFixture(page, { authenticated: false });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/daily");
+  // Isolate the tile animation from the separately tested full-screen reveal.
+  await page.evaluate(() => Object.defineProperty(document, "startViewTransition", { value: undefined, configurable: true }));
+
+  for (const mode of ["daily", "leago"]) {
+    const toggle = page.locator(".hl-mode-toggle");
+    await expect(toggle).toBeVisible();
+    const startPath = mode === "daily" ? "/daily" : "/";
+    const sample = (time, start = false, finish = false) => toggle.evaluate((el, options) => {
+      const { mode, time, start, finish } = options;
+      if (start) el.click();
+      const animations = el.getAnimations({ subtree: true });
+      for (const animation of animations) {
+        if (finish) animation.finish();
+        else {
+          animation.pause();
+          animation.currentTime = time;
+        }
+      }
+      const box = product => {
+        const rect = el.querySelector(`[data-product="${product}"] .hl-mode-badge`).getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right };
+      };
+      return {
+        source: box(mode), target: box(mode === "daily" ? "leago" : "daily"),
+        path: location.pathname,
+        durations: animations.map(animation => animation.effect.getTiming().duration),
+      };
+    }, { mode, time, start, finish });
+    const gap = ({ source, target }) => mode === "daily" ? source.x - target.right : target.x - source.right;
+
+    // Pause the real click-triggered WAAPI animations to inspect exact timeline positions.
+    const initial = await sample(0, true);
+    expect(initial.durations).toHaveLength(5);
+    expect(initial.durations.every(duration => duration === 500)).toBe(true);
+    expect(gap(initial)).toBeGreaterThan(0);
+    expect(initial.path).toBe(startPath);
+    await expect(toggle).toHaveAttribute("aria-busy", "true");
+
+    const contact = await sample(180);
+    expect(contact.path).toBe(startPath);
+    expect(gap(contact)).toBeCloseTo(0, 1);
+    expect(contact.source.width).toBeCloseTo(initial.source.width, 1);
+    expect(contact.target.width).toBeCloseTo(initial.target.width, 1);
+    expect(Math.abs(contact.source.x - initial.source.x)).toBeCloseTo(gap(initial), 1);
+
+    const compressed = await sample(220);
+    expect(compressed.path).toBe(startPath);
+    expect(gap(compressed)).toBeCloseTo(0, 1);
+    expect(compressed.source.width / initial.source.width).toBeCloseTo(0.8, 2);
+    expect(compressed.source.height / initial.source.height).toBeCloseTo(1.18, 2);
+    expect(compressed.target.width / initial.target.width).toBeCloseTo(0.84, 2);
+    expect(compressed.target.height / initial.target.height).toBeCloseTo(1.14, 2);
+
+    expect((await sample(499)).path).toBe(startPath);
+    await expect(toggle).toHaveAttribute("aria-busy", "true");
+    // finish() resolves the animation promises at 500ms; measure before navigation's microtask.
+    const complete = await sample(500, false, true);
+    expect(complete.path).toBe(startPath);
+    for (const tile of ["source", "target"]) {
+      for (const property of ["x", "y", "width", "height"]) {
+        expect(complete[tile][property]).toBeCloseTo(initial[tile][property], 1);
+      }
+    }
+    await expect(page).toHaveURL(mode === "daily" ? /\/$/ : /\/daily$/);
+    await expect(page.locator(".hl-mode-toggle")).not.toHaveAttribute("aria-busy");
+  }
 });
 
 async function installHeaderFixture(page, { authenticated = true, logoutFails = false } = {}) {

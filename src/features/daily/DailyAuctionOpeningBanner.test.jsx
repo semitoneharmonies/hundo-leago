@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 describe('Daily auction-opening banner', () => {
-  it('shows for eight seconds, preserves the reserved slot, and returns the original cap note', () => {
+  it('shows for eight seconds and collapses without cap prose or a fallback slot', () => {
     const room = fixture();
     const { container } = render(<DailyAuctionOpeningBanner {...props(room)}/>);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -41,17 +41,18 @@ describe('Daily auction-opening banner', () => {
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent('Auction open');
     expect(banner).toHaveTextContent('Opening bids start at $1 and rise $1 each minute. Players already up for auction keep their original minimum.');
-    expect(banner).toHaveTextContent('Every $1 of unused cap boosts your team’s positive FP by 0.25%.');
+    expect(banner).not.toHaveTextContent(/cap|positive FP/i);
     expect(banner).toHaveAttribute('aria-live', 'polite');
-    expect(container.querySelector('.hd-opening-fallback')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('.hd-opening-fallback')).toBeNull();
     act(() => vi.advanceTimersByTime(7_999));
     expect(screen.getByRole('status')).toBe(banner);
     act(() => vi.advanceTimersByTime(1));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(container.querySelector('.hd-opening-banner')).toBe(banner);
     expect(banner).toHaveAttribute('aria-hidden', 'true');
-    expect(container.querySelector('.hd-opening-fallback')).not.toHaveAttribute('aria-hidden');
-    expect(container.querySelector('.hd-opening-fallback')).toHaveTextContent('Cap bonus: 0.25%');
+    expect(banner).not.toHaveClass('is-active');
+    expect(container.querySelector('.hd-opening-slot')).toHaveTextContent('Auction open');
+    expect(screen.queryByText(/Cap bonus/)).not.toBeInTheDocument();
   });
 
   it('does not restart the deadline on room polls or observer callbacks', () => {
@@ -132,12 +133,12 @@ describe('Daily auction-opening banner', () => {
     expect(cleared).toHaveBeenCalledWith(timeout);
   });
 
-  it('uses the actual classic minimum and cap setting, including spectators and practice rooms', () => {
+  it('uses the actual classic minimum, including spectators and practice rooms', () => {
     render(<DailyAuctionOpeningBanner {...props(fixture({ joined: false, mode: 'practice', biddingVersion: 'classic', capBonusRatePercent: 0 }))}/>);
     intersect();
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent('Minimum bid $1');
-    expect(banner).toHaveTextContent('Cap bonus off');
+    expect(banner).not.toHaveTextContent('Cap bonus');
     expect(banner).not.toHaveTextContent('rise $1 each minute');
     expect(banner).not.toHaveTextContent('0.25%');
   });
@@ -158,7 +159,7 @@ describe('Daily auction-opening banner', () => {
     const room = fixture({ capBonusRatePercent: 0.5 });
     const view = render(<DailyAuctionOpeningBanner {...props(room)}/>);
     intersect();
-    expect(screen.getByRole('status')).toHaveTextContent('positive FP by 0.5%.');
+    expect(screen.getByRole('status')).toHaveTextContent('Auction open');
     act(() => vi.advanceTimersByTime(8_000));
     view.rerender(<DailyAuctionOpeningBanner room={room} viewerId="different-viewer"/>);
     intersect();

@@ -49,13 +49,13 @@ export function DailyPushSettings({ session }) {
   }
   return <section className="hd-notification-settings" aria-labelledby="daily-push-heading">
     <h2 id="daily-push-heading"><Bell size={18} aria-hidden="true"/>Daily push alerts</h2>
-    <p>Choose when your rooms call you back. Your Daily inbox keeps every update.</p>
+    <p>New room alerts are included when app notifications are enabled. You can turn them off here. Your Daily inbox keeps every update.</p>
     {settings.isPending && <p role="status">Loading preferences…</p>}
     {settings.isError && <p role="alert">Could not load Daily preferences. <button className="hd-action" onClick={() => settings.refetch()}>Retry</button></p>}
     {settings.data && <fieldset disabled={save.isPending || busy}>
       <legend className="sr-only">Daily push preferences</legend>
       <label className="hd-push-master"><input type="checkbox" checked={settings.data.preferences.enabled} onChange={event => toggle('enabled', event.target.checked)}/>Daily push alerts on</label>
-      {dailyAlertOptions.map(([key, label]) => <label key={key}><input type="checkbox" checked={settings.data.preferences[key]} onChange={event => toggle(key, event.target.checked)}/>{label}</label>)}
+      {dailyAlertOptions.map(([key, label]) => <label key={key}><input type="checkbox" checked={settings.data.preferences[key] === true} onChange={event => toggle(key, event.target.checked)}/>{label}</label>)}
     </fieldset>}
     {save.isError && <p role="alert">Could not save preferences. Your previous settings are still active.</p>}
     {device.isPending && <p role="status">Checking device setup…</p>}

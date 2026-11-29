@@ -16,7 +16,7 @@ function message(frame, data) {
   fireEvent(window, new MessageEvent("message", { origin: window.location.origin, source: frame.contentWindow,
     data: { protocol: TIP_JAR_PROTOCOL, ...data } }));
 }
-function setup({ qualifies = true, named = false, failName = false, stallName = false, failSave = false } = {}) {
+function setup({ qualifies = true, named = false, failName = false, stallName = false, failSave = false, authenticated = false } = {}) {
   let playerName = null, failedName = false, failedSave = false;
   const request = vi.fn(async (path, options) => {
     let data;
@@ -35,7 +35,7 @@ function setup({ qualifies = true, named = false, failName = false, stallName = 
     return { data };
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={queryClient}><SessionContext.Provider value={{ status: "unauthenticated", httpClient: { request } }}>
+  const view = render(<QueryClientProvider client={queryClient}><SessionContext.Provider value={{ status: authenticated ? "authenticated" : "unauthenticated", ...(authenticated ? { user: { id: "daily-only", displayName: "Daily player" } } : {}), httpClient: { request } }}>
     <MemoryRouter><PublicTipJarPage /></MemoryRouter>
   </SessionContext.Provider></QueryClientProvider>);
   return { ...view, request };
@@ -51,6 +51,15 @@ beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
 
 describe("public Tip Jar", () => {
+  it("lets a signed-in user without leagues open the game with only a public read", async () => {
+    const test = setup({ authenticated: true });
+    await screen.findByText("No runs yet. Be the first to play.");
+    expect(screen.getByTitle("Tip Jar hockey game")).toBeInTheDocument();
+    expect(test.request.mock.calls.map(([path]) => path)).toEqual(["/api/v1/games/tip-jar/leaderboard"]);
+    expect(test.request.mock.calls.every(([, options]) => !options.method && !options.authenticated)).toBe(true);
+    expect(localStorage.getItem("hl:tipjar:guest:v1")).toBeNull();
+  });
+
   it("allows anonymous viewing with only a public read and creates no identity until play", async () => {
     const test = setup();
     await screen.findByText("No runs yet. Be the first to play.");

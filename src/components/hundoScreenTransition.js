@@ -1,3 +1,5 @@
+import { animateHundoBrandSwitch } from "./hundoBrandMotion.js";
+
 let active = null;
 
 export function hundoScreenMounted(mode) {
@@ -11,22 +13,34 @@ export async function switchHundoScreen(event, { mode, to, navigate }) {
   const targetMode = mode === "daily" ? "leago" : "daily";
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const go = () => navigate(to, { state: { hundoBrandFrom: mode, hundoScreenWave: true } });
-  if (reducedMotion.matches || typeof document.startViewTransition !== "function") { go(); return; }
+  if (reducedMotion.matches) { go(); return; }
 
   const trigger = event.currentTarget;
-  const startPath = location.pathname + location.search;
+  const currentPath = () => location.pathname + location.search + location.hash;
+  const startPath = currentPath();
   const run = { mode: targetMode };
   active = run;
   trigger.setAttribute("aria-busy", "true");
-  // Load the destination code before capturing the outgoing screen.
-  try {
-    if (targetMode === "daily") await import("../features/daily/DailyPage.jsx");
-    else if (to.startsWith("/leagues")) await import("../features/leagues/LeaguePages.jsx");
-  } catch { /* The route's existing loading/error boundary handles a failed chunk. */ }
-  if (location.pathname + location.search !== startPath || reducedMotion.matches) {
+  const motion = animateHundoBrandSwitch(trigger, mode);
+  const cancelMotion = () => motion?.cancel();
+  window.addEventListener("popstate", cancelMotion);
+  reducedMotion.addEventListener("change", cancelMotion);
+  // Prefetch during the collision; capture the screen only after the tiles settle.
+  const preload = async () => {
+    if (typeof document.startViewTransition !== "function") return;
+    try {
+      if (targetMode === "daily") await import("../features/daily/DailyPage.jsx");
+      else if (to.startsWith("/leagues")) await import("../features/leagues/LeaguePages.jsx");
+    } catch { /* The route's existing loading/error boundary handles a failed chunk. */ }
+  };
+  await Promise.all([motion?.finished, preload()]);
+  window.removeEventListener("popstate", cancelMotion);
+  reducedMotion.removeEventListener("change", cancelMotion);
+  if (!trigger.isConnected || currentPath() !== startPath || reducedMotion.matches || typeof document.startViewTransition !== "function") {
+    cancelMotion();
     trigger.removeAttribute("aria-busy");
     active = null;
-    if (location.pathname + location.search === startPath) go();
+    if (trigger.isConnected && currentPath() === startPath) go();
     return;
   }
 
@@ -37,6 +51,7 @@ export async function switchHundoScreen(event, { mode, to, navigate }) {
   const onKey = event => { if (event.key === "Escape") stop(); };
   const cleanup = () => {
     clearTimeout(mountTimer);
+    cancelMotion();
     trigger.removeAttribute("aria-busy");
     delete root.dataset.hundoWave;
     document.removeEventListener("keydown", onKey);

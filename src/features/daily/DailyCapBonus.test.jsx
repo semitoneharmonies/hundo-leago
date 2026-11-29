@@ -19,7 +19,7 @@ const full = manager('full', 'Full cap', 100, 40, 0, 0);
 const value = manager('value', 'Value team', 60, 38, 3.8, 10);
 
 describe('Daily cap bonus presentation', () => {
-  it('ranks by server total and explains the bonus without changing player FP or salary', () => {
+  it('ranks by server total with separate bonus and total columns without changing player FP or salary', () => {
     const room = { phase: 'finished', capBonusRatePercent: 0.25, members: [full, value], winners: [{ id: value.id, name: value.name, points: 41.8 }] };
     render(<MemoryRouter><DailyScoreboard room={room} viewer={{ id: 'value' }}/></MemoryRouter>);
     const standings = screen.getByRole('table', { name: 'Manager rankings' });
@@ -27,24 +27,31 @@ describe('Daily cap bonus presentation', () => {
     expect(first).toHaveTextContent('Value team');
     expect(first).toHaveTextContent('$60');
     expect(within(first).getByText('41.80')).toBeVisible();
-    expect(within(first).getByLabelText('Score breakdown for Value team')).toHaveTextContent('38.00 hockey+3.80 cap(10%)');
-    expect(screen.getByRole('status')).toHaveTextContent('Room winnerValue team41.80 FP');
+    expect(within(first).getByText('+10%')).toBeVisible();
+    expect(within(first).getByText('+3.80')).toBeVisible();
+    expect(first.lastElementChild).toHaveTextContent(/^41\.80$/);
+    const winner = screen.getByRole('status');
+    expect(within(winner).getByText('Room winner')).toBeVisible();
+    expect(within(winner).getByText('Value team')).toBeVisible();
+    expect(winner).toHaveTextContent('41.80 FP');
     const roster = screen.getByRole('table', { name: 'Your roster slots' });
     expect(within(roster).getByRole('row', { name: /F1 Value team Skater/ })).toHaveTextContent('38.00');
-    expect(within(roster).getByRole('row', { name: 'Hockey FP 38.00' })).toBeVisible();
-    expect(within(roster).getByRole('row', { name: 'Cap bonus (10%) +3.80' })).toBeVisible();
-    expect(within(roster).getByRole('row', { name: 'Team total $60 41.80 FP' })).toBeVisible();
+    expect(roster.querySelectorAll('tfoot tr')).toHaveLength(1);
+    expect(roster.querySelector('tfoot')).toHaveTextContent('Team total$60+10%+3.8041.80 FP');
     fireEvent.click(within(first).getByRole('button', { name: 'Value team (you)' }));
-    const expanded = screen.getByRole('table', { name: 'Roster for Value team' });
-    expect(within(expanded).getByRole('row', { name: /F1 Value team Skater/ })).toHaveTextContent('38.00');
-    expect(within(expanded).getByRole('row', { name: 'Cap bonus (10%) +3.80' })).toBeVisible();
+    const expanded = standings.querySelector('.hds-roster-rows');
+    expect(within(expanded).getByRole('row', { name: /F1 Stats collected Value team Skater/ })).toHaveTextContent('38.00');
+    expect(standings.querySelectorAll('table')).toHaveLength(0);
+    expect(standings.querySelectorAll('thead')).toHaveLength(1);
+    expect(standings.querySelector('tfoot')).toBeNull();
   });
 
   it.each([undefined, 0])('keeps legacy scores and roster footers unchanged for rate %s', capBonusRatePercent => {
     const room = { phase: 'locked', capBonusRatePercent, members: [full], winners: [] };
     render(<MemoryRouter><DailyScoreboard room={room} viewer={{ id: 'full' }}/></MemoryRouter>);
     expect(screen.queryByLabelText(/Score breakdown for/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Cap bonus/)).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Cap bonus' })).toBeVisible();
+    expect(screen.queryByText('+0%')).not.toBeInTheDocument();
     const roster = screen.getByRole('table', { name: 'Your roster slots' });
     expect(roster.querySelectorAll('tfoot tr')).toHaveLength(1);
     expect(within(roster).getByRole('row', { name: 'Team total $100 40.00 FP' })).toBeVisible();
@@ -55,7 +62,9 @@ describe('Daily cap bonus presentation', () => {
     const view = render(<MemoryRouter><DailyScoreboard room={room} viewer={{ id: 'value' }}/></MemoryRouter>);
     const next = { ...value, hockeyPoints: 39, capBonusPoints: 3.9, points: 42.9 };
     view.rerender(<MemoryRouter><DailyScoreboard room={{ ...room, members: [next] }} viewer={{ id: 'value' }}/></MemoryRouter>);
-    expect(screen.getByLabelText('Score breakdown for Value team')).toHaveTextContent('39.00 hockey+3.90 cap(10%)');
+    const first = screen.getByRole('table', { name: 'Manager rankings' }).querySelector('tbody > tr');
+    expect(within(first).getByText('+3.90')).toBeVisible();
+    expect(first.lastElementChild).toHaveTextContent(/^42\.90$/);
     expect(screen.queryByText('Room winner')).not.toBeInTheDocument();
   });
 

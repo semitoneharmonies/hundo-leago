@@ -19,8 +19,8 @@ describe('Daily provisional scores', () => {
   it('shows every supplied category for explicitly provisional rows without calling them collected', () => {
     for (const { key } of SCORING_CATEGORIES) expect(statText(member, key)).toBe(stats[key]);
     render(<StatsCollection row={member.roster[0]}/>);
-    const marker = screen.getByRole('img', { name: 'Provisional stats · Stats pending (0 of 1 games)' });
-    expect(marker).toHaveAttribute('data-status', 'provisional');
+    const marker = screen.getByRole('img', { name: 'Stats being collected (0 of 1 games)' });
+    expect(marker).toHaveAttribute('data-status', 'collecting');
   });
   it('does not invent stats for ordinary pending rows', () => {
     for (const { key } of SCORING_CATEGORIES) expect(statText({ ...member, live: undefined }, key)).toBe('—');
@@ -29,22 +29,23 @@ describe('Daily provisional scores', () => {
   it('shows provisional totals then official replacement without awarding an early winner', () => {
     const room = { phase: 'locked', members: [member], live, winners: [] };
     const view = render(<MemoryRouter><DailyScoreboard room={room} viewer={{ id: 'grae' }}/></MemoryRouter>);
-    expect(screen.getByRole('status')).toHaveTextContent('Provisional scores');
-    expect(screen.getByRole('status').querySelector('time')).toHaveAttribute('dateTime', '2026-11-19T03:30:00.000Z');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Provisional|Partial stats|Expand a manager|Scoring in progress/)).not.toBeInTheDocument();
     expect(within(screen.getByRole('table', { name: 'Manager rankings' })).getByText('1.00')).toBeVisible();
     expect(screen.queryByText('Room winner')).not.toBeInTheDocument();
     const official = { ...member, points: 0.8, statsStatus: 'collected', live: undefined, roster: member.roster.map(player => ({ ...player, points: 0.8, live: undefined, statsStatus: 'collected', gamesCollected: 1 })) };
     view.rerender(<MemoryRouter><DailyScoreboard room={{ ...room, live: undefined, members: [official] }} viewer={{ id: 'grae' }}/></MemoryRouter>);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(within(screen.getByRole('table', { name: 'Manager rankings' })).getByText('0.80')).toBeVisible();
-    expect(screen.queryByRole('img', { name: /^Provisional stats/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Stats being collected/ })).not.toBeInTheDocument();
   });
   it('marks stale live values and missing-feed fallback clearly', () => {
     const view = render(<DailyLiveScoring live={{ ...live, status: 'stale' }}/>);
     expect(screen.getByRole('status')).toHaveTextContent('Live updates delayed');
-    expect(screen.getByRole('status')).toHaveTextContent('Final stats may adjust these scores.');
+    expect(screen.getByRole('status').querySelector('time')).toHaveAttribute('dateTime', '2026-11-19T03:30:00.000Z');
+    expect(screen.queryByText(/Final stats may/)).not.toBeInTheDocument();
     view.rerender(<DailyLiveScoring live={{ status: 'unavailable', updatedAtMs: null, provisionalGameCount: 0 }}/>);
-    expect(screen.getByRole('status')).toHaveTextContent('Showing completed-game scores.');
+    expect(screen.getByRole('status')).toHaveTextContent('Live updates delayed');
     expect(screen.getByRole('status').querySelector('time')).toBeNull();
   });
   it('never marks a finished room provisional even if old metadata is supplied', () => {

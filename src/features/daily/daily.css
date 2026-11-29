@@ -79,12 +79,18 @@ html:has(.hd-site), html:has(.hd-site) body {
 .hd-room-bar > * + * { border-left: 1px solid #3e344b; padding-left: 18px; margin-left: 18px; }
 .hd-room-bar :is(h1,h2) { font: 700 1.65rem/1.1 var(--hl-font-display); margin: 0; padding: 0 0 0 10px; border: 0; border-left: 3px solid var(--hd-accent); color: var(--hd-ink); text-align: left; }
 .hd-room-bar b { margin-left: .2em; font-weight: 500; color: var(--hd-ink); }
+.hd-room-bar > .hd-room-schedule {
+  display: flex; flex-wrap: wrap; gap: 6px 28px; flex-basis: 100%;
+  margin: 2px 0 0; padding: 9px 0 0; border: 0; border-top: 1px solid #3e344b;
+  color: #e8dbef; font-size: .83rem; line-height: 1.5;
+}
+.hd-room-schedule > span { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.hd-room-schedule b { margin: 0; color: #bd9fc9; font-weight: 500; }
+.hd-room-schedule time { white-space: nowrap; }
 .hd-room-clock time, .hd-room-status { color: var(--hd-accent); font-weight: 500; font-variant-numeric: tabular-nums; }
 .hd-room-clock time { margin-left: 4px; font: 500 1.2rem/1 var(--hl-font-mono); }
 .hd-room-box > .hds-skin { padding: clamp(9px,1.25vw,20px); }
 .hd-room-box > .hda-auction { margin: clamp(6px,.7vw,12px); }
-.hd-waiting { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px; }
-.hd-waiting h2 { font-size: 1.3rem; font-weight: 700; margin: 0 0 4px; }
 .hd-site .hd-note,.hd-room-message { color: var(--hd-faint); font-size: .84rem; }
 .hd-note a, .hd-site .hl-daily-reminders a { color: var(--hd-accent); }
 .hd-site .hl-daily-reminders { margin-bottom: 12px; border-color: var(--hd-rule); background: var(--hd-panel); }
@@ -111,6 +117,7 @@ html:has(.hd-site), html:has(.hd-site) body {
   .hd-nav .hd-action { font-size: .75rem; padding-inline: 9px; }
   .hd-room-bar { font-size: .75rem; gap: 8px 0; padding: 12px; }
   .hd-room-bar > * + * { margin-left: 12px; padding-left: 12px; }
+  .hd-room-bar > .hd-room-schedule { margin-left: 0; padding-left: 0; font-size: .76rem; gap: 5px 20px; }
 }
 @media (orientation: landscape) and (max-height: 540px) and (max-width: 1180px) {
   .hd-site {
@@ -136,6 +143,7 @@ html:has(.hd-site), html:has(.hd-site) body {
   .hd-room-bar > * + * { margin-left: 9px; padding-left: 9px; }
   .hd-room-bar :is(h1, h2) { font-size: 1.2rem; padding-left: 6px; }
   .hd-room-clock time { font-size: .95rem; }
+  .hd-room-bar > .hd-room-schedule { margin-left: 0; padding: 5px 0 0; font-size: .69rem; gap: 3px 22px; }
   .hd-room-box > .hda-auction { margin: 4px; }
   .hd-participants { margin: 3px 8px; font-size: .65rem; }
   .hd-room-footnote { padding: 2px 8px; }

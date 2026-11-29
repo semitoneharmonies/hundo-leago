@@ -45,7 +45,8 @@
 .hds-room-group h2 small { margin-left:.3em; color:var(--hds-dim); font:400 .75rem/1.4 var(--hds-body); }
 .hds-room-cards { display: grid; list-style: none; margin: 0; padding: 0; gap: clamp(7px, .8vw, 14px); }
 .hds-room-card {
-  display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(0, .85fr) minmax(0, .68fr) minmax(0, 1.05fr) minmax(0,.9fr);
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(210px, 1.55fr) minmax(0, .8fr) minmax(0, .6fr) minmax(0,.9fr);
+  gap:clamp(10px,1.2vw,18px);
   align-items: center; padding: clamp(12px,1.15vw,18px); border: 1px solid var(--hds-line); border-radius: 8px;
   background: var(--hds-panel); min-height: 76px;
 }
@@ -60,6 +61,35 @@
 .hds-room-cell > span { font-size: .75rem; color: var(--hds-dim); }
 .hds-room-cell strong { font: 500 .875rem/1.5 var(--hds-body); overflow-wrap: anywhere; }
 .hds-room-cell time { white-space: nowrap; }
+.hds-room-card > .hds-auction-ticket {
+  position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:62px minmax(0,1fr); padding:0;
+  border:1px solid #8cebdc8c; border-radius:5px; color:#edfffb;
+  background:linear-gradient(130deg,#12685f,#133a50 72%);
+  box-shadow:0 0 14px #53ddc71c,inset 0 1px 0 #d9fff81f;
+}
+.hds-auction-ticket::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(110deg,transparent 36%,#eaffff44 49%,transparent 62%);
+  transform:translateX(-140%); animation:hds-ticket-shimmer 6s ease-in-out infinite;
+}
+.hds-ticket-stub {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:12px 6px;
+  background:#082c40b3; border-right:1px dashed #9dede277;
+}
+.hds-ticket-stub svg { width:30px; height:30px; stroke-width:1.8; }
+.hds-ticket-stub > span { font-size:9px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; }
+.hds-ticket-copy { min-width:0; padding:13px 14px; }
+.hds-ticket-day { display:block; color:#c8ede8; font-size:10px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; overflow-wrap:anywhere; }
+.hds-ticket-time { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 6px; margin-top:3px; color:#edfffb; font:700 clamp(26px,2.4vw,34px)/1.12 var(--hds-body); letter-spacing:-.04em; }
+.hds-ticket-time > span { font-size:12px; font-weight:500; letter-spacing:0; white-space:nowrap; }
+@keyframes hds-ticket-shimmer { 0%,28% { transform:translateX(-140%); } 65%,100% { transform:translateX(140%); } }
+@media(prefers-reduced-motion:reduce) { .hds-auction-ticket::after { display:none; animation:none; } }
+@media(forced-colors:active) {
+  .hds-room-card > .hds-auction-ticket { background:Canvas; color:CanvasText; border-color:CanvasText; box-shadow:none; }
+  .hds-ticket-stub { background:Canvas; border-color:CanvasText; }
+  .hds-ticket-day,.hds-ticket-time { color:CanvasText; }
+  .hds-auction-ticket::after { display:none; }
+}
 .hds-seats strong { color: var(--hds-orchid); font-size: 1.125rem; font-weight: 600; }
 .hds-row-actions { display: grid; gap: 4px; padding-right: 0; }
 .hds-empty { color: var(--hds-dim); padding: 12px 5px; }
@@ -184,17 +214,23 @@
   .hds-standings-table > tbody > tr:not(.hds-expanded-roster) > td:last-child { position:sticky; right:0; z-index:1; background:var(--hds-panel); box-shadow:-5px 0 8px #0003; }
   .hds-standings-table > tbody > tr[data-accent="true"] > td:last-child { background:#282035; }
   .hds-scorebook { grid-template-columns:minmax(0,1fr); }
-  .hds-room-card { grid-template-columns:minmax(0,1fr) minmax(0,.85fr) auto; gap:7px 10px; }
+  .hds-room-card { grid-template-columns:minmax(0,1fr) minmax(210px,1.3fr) auto; gap:12px; }
   .hds-room-card > * + * { padding-inline:0; border-left:0; }
-  .hds-room-name { grid-column:1/3; grid-row:1; }
+  .hds-room-name { grid-column:1; grid-row:1; }
+  .hds-auction-ticket { grid-column:2; grid-row:1; }
   .hds-row-actions { grid-column:3; grid-row:1/3; }
   .hds-room-cell { align-self:start; }
-  .hds-room-cell:nth-child(4) { grid-column:1/3; display:flex; gap:6px; align-items:baseline; }
-  .hds-room-cell:nth-child(4) strong { font:500 .8125rem var(--hds-body); }
+  .hds-room-commish { grid-column:1; grid-row:2; }
+  .hds-seats { grid-column:2; grid-row:2; }
 }
 @media (max-width:680px) {
   .hds-create-columns,.hds-scorebook { grid-template-columns:minmax(0,1fr); }
-  .hds-room-card { grid-template-columns:minmax(0,1fr) minmax(0,.65fr) auto; }
+  .hds-room-card { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hds-room-name { grid-column:1/-1; grid-row:1; }
+  .hds-auction-ticket { grid-column:1/-1; grid-row:2; }
+  .hds-room-commish { grid-column:1; grid-row:3; }
+  .hds-seats { grid-column:2; grid-row:3; }
+  .hds-row-actions { grid-column:1/-1; grid-row:4; }
   .hds-row-actions .hds-button { padding-inline:.6em; }
   .hds-winner b { margin-left:0; }
 }

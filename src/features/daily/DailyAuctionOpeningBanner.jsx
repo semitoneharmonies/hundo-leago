@@ -34,9 +34,6 @@ export function DailyAuctionOpeningBanner({ room, viewerId }) {
   const eligible = room.phase === 'auction' && (!Number.isFinite(endsAt) || dailyNow() < endsAt);
   const [display, setDisplay] = useState({ key: null, deadline: 0, visible: false });
   const active = eligible && display.key === key && display.visible;
-  const capNote = room.capBonusRatePercent > 0
-    ? `Cap bonus: ${room.capBonusRatePercent}% extra positive team FP per $1 unspent.`
-    : 'Cap bonus off · Team score uses hockey FP only.';
 
   useEffect(() => {
     if (!eligible) return;
@@ -80,19 +77,16 @@ export function DailyAuctionOpeningBanner({ room, viewerId }) {
     };
   }, [eligible, key, endsAt]);
 
-  return <div ref={anchor} className={eligible ? 'hd-opening-slot' : undefined}>
-    <p className={'hd-note hd-room-footnote' + (eligible ? ' hd-opening-fallback' : '')}
-      aria-hidden={active || undefined}>{capNote}</p>
-    {eligible && <div className={'hd-opening-banner' + (active ? ' is-active' : '')}
+  if (!eligible) return null;
+  return <div className="hd-opening-slot">
+    <span ref={anchor} className="hd-opening-anchor" aria-hidden="true"/>
+    <div className={'hd-opening-banner' + (active ? ' is-active' : '')}
       role={active ? 'status' : undefined} aria-live={active ? 'polite' : undefined} aria-atomic={active || undefined}
       aria-hidden={!active}>
       <strong className="hd-opening-title">Auction open</strong>
       <p>{room.biddingVersion === MINUTE_FLOOR_VERSION
         ? 'Opening bids start at $1 and rise $1 each minute. Players already up for auction keep their original minimum.'
         : `Minimum bid $${room.rules?.minBid ?? 1}. Each player auction has its own timer.`}</p>
-      <p>{room.capBonusRatePercent > 0
-        ? `Every $1 of unused cap boosts your team’s positive FP by ${room.capBonusRatePercent}%.`
-        : 'Cap bonus off · Team score uses hockey FP only.'}</p>
-    </div>}
+    </div>
   </div>;
 }

@@ -1,25 +1,31 @@
 .hl-app-header .hl-product-brand { gap: 10px; flex-shrink: 0; padding-block: 0; }
 .hl-app-header .hl-brand.hl-product-brand { padding-block: 0; }
 .hl-app-header .hl-mode-toggle {
+  --hl-mode-size: 36px; --hl-mode-rail: 16px;
   position: relative; display: flex; align-items: center; justify-content: space-between;
-  width: 90px; height: 44px; flex: 0 0 90px; padding: 3px;
-  border: 1px solid #344057; border-radius: 999px; background: #0a1020;
-  box-shadow: inset 0 2px 5px #0008; text-decoration: none;
+  width: 90px; height: 44px; flex: 0 0 90px; padding: 2px; box-sizing: border-box;
+  border: 0; border-radius: 6px; background: transparent; text-decoration: none; isolation: isolate;
 }
+.hl-mode-toggle::before {
+  content: ""; position: absolute; inset-inline: 4px; top: 50%; transform: translateY(-50%);
+  height: var(--hl-mode-rail); border: 1px solid #344359; border-radius: 999px; box-sizing: border-box;
+  background: #18263a; box-shadow: inset 0 3px 5px #030812, 0 1px 0 #ffffff09; z-index: -1;
+}
+.hl-mode-tile { display: block; flex: 0 0 var(--hl-mode-size); width: var(--hl-mode-size); height: var(--hl-mode-size); }
+.hl-mode-badge--leago { --hl-mode-color: #f97316; --hl-mode-ink: #0b1220; }
+.hl-mode-badge--daily { --hl-mode-color: #913d87; --hl-mode-ink: #fff; }
 .hl-mode-badge {
-  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 4px;
-  background: #435064; color: #bac4d3; font: 800 1rem/1 var(--hl-font-display); letter-spacing: .025em;
-  transform: scale(.75); filter: saturate(.6); opacity: .7;
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 5px; box-sizing: border-box;
+  background: #1a273a; color: #bac7da; border: 1px solid #3a485d;
+  font: 800 1rem/1 var(--hl-font-display); letter-spacing: .025em;
+  box-shadow: inset 0 1px 0 #ffffff18, 0 3px 5px #0007;
 }
-.hl-product-brand[data-mode="leago"] .hl-mode-badge--leago { background: #f97316; }
-.hl-product-brand[data-mode="daily"] .hl-mode-badge--daily { background: #913d87; }
 .hl-product-brand[data-mode="leago"] .hl-mode-badge--leago,
 .hl-product-brand[data-mode="daily"] .hl-mode-badge--daily {
-  transform: scale(1.08); filter: none; opacity: 1; color: #fff;
-  box-shadow: 0 3px 7px #0009, inset 0 1px 2px #ffffff60;
+  background: var(--hl-mode-color); color: var(--hl-mode-ink); border-color: transparent;
 }
 .hl-mode-toggle:focus-visible { outline: 2px solid #dce6f5; outline-offset: 3px; }
-.hl-mode-toggle:hover { border-color: #64748b; }
+.hl-mode-toggle:hover::before { border-color: #64748b; }
 .hl-app-header .hl-wordmark { display: grid; overflow: hidden; color: var(--hl-foreground); text-decoration: none; }
 .hl-app-header .hl-wordmark > .hl-wordmark__label { grid-area: 1 / 1; margin: 0; color: inherit; }
 .hl-wordmark__label b { margin: 0 .12em; font-weight: inherit; }
@@ -30,17 +36,12 @@
 .hl-product-brand.is-switching .hl-wordmark__label { visibility: visible; animation: hl-wordmark-reveal 480ms ease-in-out both; }
 .hl-product-brand.is-switching[data-mode="leago"] .hl-wordmark__label--daily,
 .hl-product-brand.is-switching[data-mode="daily"] .hl-wordmark__label--leago { animation-name: hl-wordmark-retire; }
-.hl-product-brand.is-switching .hl-mode-badge { animation: hl-mode-recede 480ms ease-in-out both; }
-.hl-product-brand.is-switching[data-mode="leago"] .hl-mode-badge--leago,
-.hl-product-brand.is-switching[data-mode="daily"] .hl-mode-badge--daily { animation-name: hl-mode-promote; }
 @keyframes hl-wordmark-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes hl-wordmark-retire { from { clip-path: inset(0); } to { clip-path: inset(0 0 0 100%); } }
-@keyframes hl-mode-promote { from { transform: scale(.75); filter: saturate(.6); opacity: .7; } to { transform: scale(1.08); filter: none; opacity: 1; } }
-@keyframes hl-mode-recede { from { transform: scale(1.08); filter: none; opacity: 1; } to { transform: scale(.75); filter: saturate(.6); opacity: .7; } }
 @media (max-width: 560px), (orientation: landscape) and (max-height: 540px) {
   .hl-app-header .hl-product-brand { gap: 6px; }
-  .hl-app-header .hl-mode-toggle { width: 76px; flex-basis: 76px; height: 40px; }
-  .hl-mode-badge { width: 32px; height: 32px; font-size: .85rem; }
+  .hl-app-header .hl-mode-toggle { --hl-mode-size: 30px; --hl-mode-rail: 14px; width: 76px; flex-basis: 76px; }
+  .hl-mode-badge { font-size: .85rem; }
 }
 @media (min-width: 861px) {
   .hl-app-header:not(.hd-app-header):not(.hl-app-header--sidebar) .hl-app-header__bar { grid-template-areas: "brand nav context account"; }
@@ -51,11 +52,9 @@
 }
 @media (orientation: landscape) and (max-height: 540px) and (max-width: 1180px) {
   .hl-app-header .hl-mode-toggle { height: 38px; }
-  .hl-mode-badge { width: 30px; height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hl-product-brand.is-switching .hl-wordmark__label,
-  .hl-product-brand.is-switching .hl-mode-badge { animation: none; }
+  .hl-product-brand.is-switching .hl-wordmark__label { animation: none; }
   .hl-product-brand.is-switching[data-mode="leago"] .hl-wordmark__label--daily,
   .hl-product-brand.is-switching[data-mode="daily"] .hl-wordmark__label--leago { visibility: hidden; }
 }

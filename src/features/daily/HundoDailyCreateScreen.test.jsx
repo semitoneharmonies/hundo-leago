@@ -62,8 +62,12 @@ it("labels a lobby room with the auction's actual date when its games are tomorr
   render(<MemoryRouter><RoomCard slate={{ date }} viewer={{ id: "host" }} onJoin={() => {}}
     room={{ id: "room", name: "Draft tonight", date, firstGameAt, auctionStartsAt: startsAt,
       phase: "waiting", capacity: 4, memberCount: 1, commissionerName: "Host", joined: true }}/></MemoryRouter>);
-  expect(screen.getByText("Auction · " + formatDay(startsAt))).toBeVisible();
-  expect(screen.queryByText("Auction · " + formatDay(firstGameAt))).toBeNull();
+  const auction = screen.getByLabelText("Auction: " + label(startsAt));
+  expect(auction.tagName).toBe("TIME");
+  expect(auction).toHaveAttribute("dateTime", startsAt);
+  expect(within(auction).getByText(formatDay(startsAt))).toBeVisible();
+  expect(auction).toHaveTextContent("8:15 pm PT");
+  expect(within(auction).queryByText(formatDay(firstGameAt))).toBeNull();
 });
 
 it('lets the creator disable the bonus and changes the creation retry key with the rule',()=>{

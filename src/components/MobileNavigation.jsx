@@ -1,12 +1,11 @@
 import { createElement, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Download, UserRound, X } from "lucide-react";
+import { Bell, BookOpen, ChevronDown, ChevronLeft, ChevronRight, UserRound, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { routePaths } from "../app/routePaths.js";
 import { commissionerSections, commissionerSectionPath } from "../features/commissioner/commissionerSections.js";
 import { LeagueHelpPanel } from "../features/leagues/LeagueHelpPanel.jsx";
 import { writeLeaguePreference } from "../features/leagues/leaguePreference.js";
-import { useInstalledApp } from "../features/install/useInstalledApp.js";
 import { hasCommissionerAuthority, leagueAuthorityLabel } from "../shared/leagueAuthority.js";
 import { TeamMenu, MatchupMenu } from "./DesktopSidebar.jsx";
 import LeagueRulesDropdown from "./LeagueRulesDropdown.jsx";
@@ -17,7 +16,6 @@ const focusableSelector = 'a[href], button:not(:disabled), input:not(:disabled),
 
 export function MobileNavigation({ league, leaguesQuery, links, session, unreadCount, isActive, initialSubmenu, onClose, onNavigate, triggerRef, footer }) {
   const location = useLocation();
-  const installed = useInstalledApp();
   const [submenu, setSubmenu] = useState(initialSubmenu);
   const overlayRef = useRef(null);
   const closeRef = useRef(null);
@@ -114,7 +112,6 @@ export function MobileNavigation({ league, leaguesQuery, links, session, unreadC
             })}
             {navLink("Notifications", routePaths.notifications, Bell, location.pathname === routePaths.notifications, unreadCount ? `${unreadCount} unread` : null)}
           </>}
-          {!installed && navLink("Install Hundo Leago", routePaths.install, Download, location.pathname === routePaths.install)}
           {!authenticated && navLink("Account access", routePaths.home, UserRound, location.pathname === routePaths.home)}
           {disclosure("League Rules", BookOpen)}
           {authenticated && league && disclosure("Help", BookOpen)}
