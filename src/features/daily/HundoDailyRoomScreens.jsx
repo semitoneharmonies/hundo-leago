@@ -71,7 +71,10 @@ export function DailyLobbyScreen({ rooms = [], outlineColours, slate, viewer, pe
   }
   const groups = [...byDate].sort(([a], [b]) => (a || "9999").localeCompare(b || "9999"));
   return <section className="hds-lobby hds-skin" aria-label="Daily rooms">
-    <header className="hds-titleband"><p>Choose a room to play or watch.</p><h1>Rooms</h1></header>
+    <header className="hds-titleband hds-lobby-heading">
+      <div><h1>Rooms</h1><p>Choose a room to play or watch.</p></div>
+      <Link className="hds-button hds-open-room" to={routePaths.dailyCreate}><Plus size={22} aria-hidden="true"/>Open A Room</Link>
+    </header>
     {groups.map(([date, list]) => <section key={date} className="hds-room-group" aria-label={slateDayLabel(date) + " games"}>
       <h2>{slateDayLabel(date)} <small>games</small></h2>
       <ul className="hds-room-cards">{list.map(room => <RoomCard key={room.id} room={room} slate={slate} viewer={viewer} pending={pending} onJoin={onJoin} outlineColour={outlineColours?.get(room.id)}/>)}</ul>

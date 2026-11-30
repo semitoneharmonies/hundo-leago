@@ -4,14 +4,6 @@ import { dailyNow, dailyRead } from "./dailyApi.js";
 import { DailyWinnerBanner } from "./DailyWinnerBanner.jsx";
 import "./DailyRecentWinners.css";
 
-function showHistory() {
-  const history = document.getElementById("daily-history");
-  if (!history) return;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  history.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" });
-  history.focus({ preventScroll: true });
-}
-
 export function DailyRecentWinners({ session }) {
   const result = useQuery({ ...dailyRead(session, "/recent-winners"), refetchInterval: 15_000 });
   const [, tick] = useReducer(value => value + 1, 0);
@@ -39,8 +31,6 @@ export function DailyRecentWinners({ session }) {
   if (!rooms.length) return null;
   return <section className="hd-recent-winners hds-skin" aria-label="Daily winners from the last 24 hours">
     {rooms.map(room => <DailyWinnerBanner key={room.id} winners={room.winners}
-      roomName={room.name + (room.mode === "practice" ? " · Practice" : "")}>
-      <button type="button" className="hd-winner-history-link" onClick={showHistory}>View Daily history</button>
-    </DailyWinnerBanner>)}
+      roomName={room.name + (room.mode === "practice" ? " · Practice" : "")}/>)}
   </section>;
 }

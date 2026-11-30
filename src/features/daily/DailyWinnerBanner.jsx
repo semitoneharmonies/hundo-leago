@@ -2,7 +2,7 @@ import { Trophy } from "lucide-react";
 import { scoreText } from "./dailyScorePresentation.js";
 import "./DailyWinnerBanner.css";
 
-export function DailyWinnerBanner({ winners = [], roomName, children }) {
+export function DailyWinnerBanner({ winners = [], roomName }) {
   if (!winners.length) return null;
   const tied = winners.length > 1;
 
@@ -20,6 +20,5 @@ export function DailyWinnerBanner({ winners = [], roomName, children }) {
       <span>Total FP</span>
       <b>{scoreText(winners[0].points)} FP</b>
     </div>
-    {children != null && <div className="hds-winner-banner__details">{children}</div>}
   </div>;
 }

@@ -58,13 +58,14 @@ describe("Daily winner banner", () => {
     expect(within(banner).getAllByText("41.80 FP")).toHaveLength(1);
   });
 
-  it("supports a prominent room name and a caller-provided history link", () => {
-    render(<DailyWinnerBanner winners={[winner]} roomName="Pacific Ice"><a href="/daily/history?room=pacific">View standings</a></DailyWinnerBanner>);
+  it("shows the room name with the winner and score without history controls", () => {
+    render(<DailyWinnerBanner winners={[winner]} roomName="Pacific Ice"/>);
     const banner = screen.getByRole("status");
     expect(within(banner).getByRole("heading", { name: "Pacific Ice", level: 2 })).toBeVisible();
-    const link = within(banner).getByRole("link", { name: "View standings" });
-    expect(link).toHaveAttribute("href", "/daily/history?room=pacific");
-    expect(link.parentElement).toHaveClass("hds-winner-banner__details");
+    expect(within(banner).getByText(winner.name)).toBeVisible();
+    expect(within(banner).getByText("41.80 FP")).toBeVisible();
+    expect(within(banner).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(banner).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it.each([undefined, null, "", "   "])("omits missing legacy comments (%j) without inventing a replacement", comment => {
@@ -73,7 +74,6 @@ describe("Daily winner banner", () => {
     expect(within(banner).getByText(winner.name)).toBeVisible();
     expect(within(banner).getByText("41.80 FP")).toBeVisible();
     expect(banner.querySelector(".hds-winner-banner__line")).toBeNull();
-    expect(banner.querySelector(".hds-winner-banner__details")).toBeNull();
     expect(within(banner).queryByRole("heading")).not.toBeInTheDocument();
   });
 

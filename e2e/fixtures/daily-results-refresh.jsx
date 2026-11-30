@@ -18,7 +18,10 @@ const hour = 3_600_000;
 const day = 24 * hour;
 const today = new Date(now - 7 * hour).toISOString().slice(0, 10);
 const at = offset => new Date(now + offset).toISOString();
-const viewer = { id: 'synthetic-daily-viewer', displayName: 'Harbour Lights' };
+// URL-controlled cases keep browser review reproducible without changing app state.
+const scenario = new URLSearchParams(window.location.search);
+const longExample = scenario.get('long') === '1';
+const viewer = { id: 'synthetic-daily-viewer', displayName: longExample ? 'Harbour Lights Hockey Department' : 'Harbour Lights' };
 const stats = Object.fromEntries(SCORING_CATEGORIES.map(({ key }, index) => [key, index % 3]));
 const playerNames = ['Sol Mercer', 'Reed Carter', 'Jules Rivers', 'Noel Frost', 'Kai Stone', 'Rory Hale', 'Ari North'];
 
@@ -38,13 +41,14 @@ const winner = manager(viewer.id, viewer.displayName);
 const runnerUp = manager('runner-up', 'Bench Warmers', { spent: 70, points: 36 });
 const third = manager('third', 'Ice Breakers', { spent: 82, points: 29 });
 const finishedRoom = {
-  id: 'finished-room', name: 'Championship Ice', date: today, mode: 'regular', phase: 'finished',
+  id: 'finished-room', name: longExample ? 'Sunday School’s Competitive Fantasy Hockey Winners Club' : 'Championship Ice', date: today, mode: 'regular', phase: 'finished',
   commissionerId: viewer.id, commissionerName: viewer.displayName, memberCount: 3, capacity: 8,
   joined: true, canClose: false, allowSpectatorChat: false, capBonusRatePercent: 0.25,
   finishedAt: at(-hour),
   auctionStartsAt: at(-5 * hour), auctionEndsAt: at(-4 * hour), firstGameAt: at(-3 * hour),
   games: [{ id: 'completed-game', awayTeam: 'VAN', homeTeam: 'CGY', startsAtMs: now - 3 * hour }],
-  members: [runnerUp, winner, third], winners: [{ id: winner.id, name: winner.name, points: winner.points, comment: 'Put it on your résumé.' }],
+  members: [runnerUp, winner, third], winners: [{ id: winner.id, name: winner.name, points: winner.points,
+    comment: longExample ? 'Don’t spend all your winnings on hookers and blow. Or do, Hundo doesn’t care.' : 'Put it on your résumé.' }],
 };
 const liveRoom = {
   ...finishedRoom, id: 'live-room', name: 'Late Ice', phase: 'locked', joined: false,
@@ -80,7 +84,7 @@ const leaders = names.map((username, index) => ({
   userId: `leader-${index}`, username, wins: 12 - index, participations: 20 + index * 3,
   winPercentage: Math.round((12 - index) / (20 + index * 3) * 1000) / 10, averageTeamSalary: 58 + index * 3,
 }));
-const fixture = { requests: [], unexpected: [], rooms: [waitingRoom, liveRoom, finishedRoom] };
+const fixture = { requests: [], unexpected: [], rooms: scenario.get('rooms') === 'empty' ? [] : [waitingRoom, liveRoom, finishedRoom] };
 const httpClient = {
   resourceUrl: value => value,
   async request(path, options = {}) {
@@ -94,7 +98,7 @@ const httpClient = {
     }
     if (pathname === '/api/v1/daily/notifications') data = { notifications: [], unreadCount: 0 };
     else if (pathname === '/api/v1/daily/reminders') data = { reminders: [] };
-    else if (pathname === '/api/v1/daily/recent-winners') data = { rooms: recentRooms };
+    else if (pathname === '/api/v1/daily/recent-winners') data = { rooms: scenario.get('winner') === 'single' ? recentRooms.slice(0, 1) : recentRooms };
     else if (pathname === '/api/v1/daily/rooms') {
       const slate = { date: today, day: 'today', status: 'open', auctionStartsAt: at(2 * hour), firstGameAt: at(4 * hour) };
       data = { rooms: fixture.rooms, slate, slateOptions: [slate], practiceSlate: { ...slate, status: 'available' } };
@@ -135,6 +139,7 @@ if (!window.location.hash) window.location.hash = '/daily';
 createRoot(document.getElementById('root')).render(<HashRouter><QueryClientProvider client={client}>
   <SessionContext.Provider value={session}><NavigationMotionProvider><Routes>
     <Route path="/daily" element={<DailyPage/>}/>
+    <Route path="/daily/create" element={<DailyPage screen="create"/>}/>
     <Route path="/daily/rooms/:roomId" element={<DailyPage/>}/>
     <Route path="/daily/history" element={<DailyPage screen="history"/>}/>
   </Routes></NavigationMotionProvider></SessionContext.Provider>

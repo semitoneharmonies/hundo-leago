@@ -281,12 +281,20 @@ test("starts practice with today's games after the scheduled room deadline", asy
   expect(writes[0].body).toEqual({ name: "Monday practice", capacity: 8, mode: "practice", slateDate: slate.date });
 });
 
-test("days without games offer neither scheduled nor practice room creation", async ({ page }) => {
-  await mockDaily(page, "locked", "no_games", "no_games");
+test("days without games hide unavailable navigation actions while Rooms still opens the disabled creation form", async ({ page }) => {
+  const { writes } = await mockDaily(page, "locked", "no_games", "no_games");
   await page.goto("/daily");
   await expect(page.getByText(/^Tomorrow · .*No NHL games/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Practice now" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Open a room" })).toHaveCount(0);
+  const navigation = page.getByRole("navigation", { name: "Daily navigation" });
+  await expect(navigation.getByRole("link", { name: "Practice now" })).toHaveCount(0);
+  await expect(navigation.getByRole("link", { name: "Open a room" })).toHaveCount(0);
+  const create = page.getByRole("region", { name: "Daily rooms" }).getByRole("link", { name: "Open A Room", exact: true });
+  await expect(create).toHaveAttribute("href", "/daily/create");
+  await create.click();
+  await expect(page).toHaveURL(/\/daily\/create$/);
+  await expect(page.getByLabel("Room name", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create room", exact: true })).toBeDisabled();
+  expect(writes).toHaveLength(0);
 });
 
 test("displays the locked winner until the commissioner confirms closure", async ({ page }) => {

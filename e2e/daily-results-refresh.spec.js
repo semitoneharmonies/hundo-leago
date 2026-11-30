@@ -208,9 +208,9 @@ test('recent server comments survive reload and room navigation while archived a
   const archived = recent.locator('.hds-winner-banner').filter({ has: page.getByRole('heading', { name: 'November Classic 02', exact: true }) });
   await expect(archived).toContainText('Joint winners');
   expect(await archived.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('none');
-  await archived.getByRole('button', { name: 'View Daily history', exact: true }).click();
+  await expect(archived.getByRole('button', { name: 'View Daily history', exact: true })).toHaveCount(0);
   const history = page.locator('#daily-history');
-  await expect(history).toBeFocused();
+  await history.getByRole('heading', { name: 'Hundo Daily History', exact: true }).scrollIntoViewIfNeeded();
   await expect(history.getByRole('heading', { name: 'Hundo Daily History', exact: true })).toBeInViewport();
   await history.getByRole('button', { name: 'November Classic 02', exact: true }).click();
   const archivedTable = page.getByRole('table', { name: 'Final standings for November Classic 02', exact: true });

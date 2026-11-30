@@ -8,6 +8,18 @@ const makeRoom = (id, date, changes = {}) => ({ id, name: id, date, firstGameAt:
   commissionerName: "Host", ...changes });
 
 describe("Daily slate groups and spectator links", () => {
+  it.each([["empty", []], ["populated", [makeRoom("Available room", "2026-11-25")]]])("keeps Open A Room in the Rooms header before %s content", (_state, rooms) => {
+    render(<MemoryRouter><DailyLobbyScreen rooms={rooms} viewer={{ id: "me" }} onJoin={vi.fn()}/></MemoryRouter>);
+    const lobby = screen.getByRole("region", { name: "Daily rooms" });
+    const heading = within(lobby).getByRole("heading", { name: "Rooms", level: 1 });
+    const create = within(lobby).getByRole("link", { name: "Open A Room" });
+    expect(create).toHaveAttribute("href", "/daily/create");
+    expect(heading.closest("header")).toContainElement(create);
+    const content = rooms.length ? within(lobby).getByRole("heading", { name: "Available room", level: 3 })
+      : within(lobby).getByText("No rooms are open yet. Open a room to get started.");
+    expect(create.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("groups by the NHL slate date, keeping incoming order within each day even for auctions the night before", () => {
     const rooms = [makeRoom("Wednesday newer", "2026-11-25"), makeRoom("Tuesday", "2026-11-24"),
       makeRoom("Wednesday joined", "2026-11-25", { joined: true })];

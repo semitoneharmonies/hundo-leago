@@ -53,16 +53,14 @@ describe("24-hour Daily lobby winners", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it("moves keyboard focus to lobby history and respects reduced-motion scrolling", async () => {
+  it("labels practice results without adding history controls to the banner", async () => {
     setup(() => ({ rooms: [recent("Practice ice", undefined, { mode: "practice" })] }));
     await settle();
-    const history = screen.getByRole("region", { name: "Hundo Daily History" });
-    history.scrollIntoView = vi.fn();
-    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
     expect(screen.getByText("Practice ice · Practice")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "View Daily history" }));
-    expect(history).toHaveFocus();
-    expect(history.scrollIntoView).toHaveBeenCalledWith({ behavior: "auto", block: "start" });
+    const banner = screen.getByRole("status");
+    expect(within(banner).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(banner).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Hundo Daily History" })).toBeVisible();
   });
 
   it("retries failed reads and keeps an empty winner feed unobtrusive", async () => {

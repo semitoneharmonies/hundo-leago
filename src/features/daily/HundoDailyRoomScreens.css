@@ -37,6 +37,21 @@
   display: flex; gap: .25em; align-items: center; color: var(--hds-paper); line-height: 1.15;
 }
 .hds-skin .hds-titleband h1 { font: 700 1.875rem/1.15 var(--hds-display); }
+.hds-lobby-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.hds-lobby-heading > div { min-width: 0; }
+.hds-lobby-heading p { margin: 6px 0 0; }
+.hds-skin .hds-open-room {
+  flex: none; gap: 10px; min-width: 220px; min-height: 58px; padding: 12px 24px;
+  border-color: #8cebdc; background: linear-gradient(135deg, #12685f, #133a50); color: #d9fff8;
+  box-shadow: 0 0 14px #53ddc726, inset 0 1px 0 #d9fff826;
+  font-size: 1.0625rem; font-weight: 700;
+}
+.hds-skin .hds-open-room:hover:not(:disabled) { background: linear-gradient(135deg, #177c72, #194e68); border-color: #bdfff3; }
+.hds-skin .hds-open-room:focus-visible { outline-color: #8cebdc; }
+@media (max-width: 640px) {
+  .hds-lobby-heading { flex-direction: column; align-items: stretch; gap: 16px; }
+  .hds-skin .hds-open-room { min-width: 0; width: 100%; }
+}
 .hds-titleband h1::before,.hds-room-group h2::before,.hds-preview h3::before {
   content: none;
 }
