@@ -1,13 +1,15 @@
 import { createAuctionAudioTracker } from "./dailyAuctionAudioEvents.js";
 import { createAuctioneerLoop } from "./dailyAuctioneerAudio.js";
+import { createDailyChatAudioTracker } from "./dailyChatAudioEvents.js";
 
 const preferenceKey = userId => `hundo-daily-sound:${userId}`;
 const auctioneerPreferenceKey = userId => `hundo-daily-auctioneer:${userId}`;
-const priority = ["end", "start", "win", "denied", "confirmed", "closing", "countdown", "slot"];
+const priority = ["end", "start", "win", "denied", "confirmed", "chat", "closing", "countdown", "slot"];
 
 // Short sine/triangle tones with gentle attack/release envelopes, no samples,
 // sharp clicks, square waves or continuous loops.
 const cues = {
+  chat: [[659, 0, .075, .25], [880, .045, .11, .22]],
   slot: [[490, 0, .10, .35], [620, .055, .09, .22]],
   confirmed: [[490, 0, .09, .32], [740, .08, .16, .38]],
   win: [[880, 0, .45, .45], [1320, .012, .30, .13]],
@@ -86,8 +88,10 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     flushTimer ??= setTimeout(flush, 70);
   }
   const tracker = createAuctionAudioTracker({ play, now });
+  const chat = createDailyChatAudioTracker({ userId, play, now });
   async function unlock() {
     if ((!enabled && !auctioneerEnabled) || !visible() || !snapshot.available) return;
+    const wasReady = enabled && context?.state === "running";
     try {
       if (!context || context.state === "closed") {
         const AudioContext = browser.AudioContext || browser.webkitAudioContext;
@@ -95,13 +99,14 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
         master = context.createGain(); master.gain.value = .12; master.connect(context.destination);
       }
       if (context.state !== "running") await context.resume();
+      if (!wasReady && enabled && context.state === "running") chat.resume();
       auctioneer.retry();
     } catch { /* Autoplay restrictions or interrupted mobile audio must not block bidding. */ }
   }
   function setEnabled(value) {
     enabled = Boolean(value);
     try { browser.localStorage.setItem(preferenceKey(userId), enabled ? "on" : "off"); } catch { /* Keep the current session usable. */ }
-    stop(); tracker.rebaseline(); publish();
+    stop(); tracker.rebaseline(); chat.resume(); publish();
     if (enabled) void unlock();
   }
   function setAuctioneerEnabled(value) {
@@ -118,7 +123,7 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     const resumeActivated = () => {
       if (browser.navigator?.userActivation?.hasBeenActive) void unlock();
     };
-    const visibility = () => { stop(); tracker.rebaseline(); auctioneer.sync(); if (visible()) resumeActivated(); };
+    const visibility = () => { stop(); tracker.rebaseline(); chat.resume(); auctioneer.sync(); if (visible()) resumeActivated(); };
     doc.addEventListener("pointerdown", gesture, true);
     doc.addEventListener("click", gesture, true);
     doc.addEventListener("keydown", gesture, true);
@@ -141,6 +146,7 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     return connection;
   }
   return { ...tracker, observe, forget,
+    watchChat: chat.watchChat, observeChat: chat.observeChat,
     roomCreated: room => { tracker.roomCreated(room, userId); auctioneer.observe(room); },
     connect, unlock, setEnabled, setAuctioneerEnabled,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); },

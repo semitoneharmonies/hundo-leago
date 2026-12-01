@@ -1,9 +1,10 @@
 import { reportAggregateMetric } from '../analytics/aggregateMetrics.js';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageCircle, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { dailyRead, dailyWrite, roomPath } from './dailyApi.js';
 import { useDailyChatMotion } from './useDailyChatMotion.js';
+import { DailyAudioContext } from './dailyAudioContext.js';
 import './DailyChat.css';
 
 const noMessages = [];
@@ -12,6 +13,7 @@ function savedCursor(key) {
 }
 
 export function DailyChat({ session, room }) {
+  const audio = useContext(DailyAudioContext);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [readCursors, setReadCursors] = useState({});
@@ -28,6 +30,10 @@ export function DailyChat({ session, room }) {
   const forbidden = [401, 403, 404].includes(query.error?.status);
   const readOnly = query.data?.readOnly || ['finished', 'void', 'closed'].includes(room.phase);
   const messages = forbidden ? noMessages : query.data?.messages ?? noMessages;
+  useEffect(() => audio?.watchChat(room.id), [audio, room.id]);
+  useEffect(() => {
+    if (!forbidden && Array.isArray(query.data?.messages)) audio?.observeChat(room.id, query.data.messages);
+  }, [audio, room.id, query.data, forbidden]);
   const readKey = `hundo-daily:chat-read:${session.user.id}:${room.id}`;
   const cursor = readCursors[readKey] ?? savedCursor(readKey);
   const lastReadIndex = messages.findIndex(message => message.id === cursor);

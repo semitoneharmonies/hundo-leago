@@ -72,8 +72,10 @@ describe('Daily cap bonus presentation', () => {
     render(<><DailyHelp/><DailyScoringGuide/></>);
     fireEvent.click(screen.getByRole('button', { name: 'What is Hundo Daily?' }));
     const help = screen.getByRole('dialog', { name: 'What is Hundo Daily?' });
-    expect(help).toHaveTextContent('every $1 left unspent boosts your team’s positive fantasy points by 0.25%');
-    expect(help).toHaveTextContent('Spend $60 and save $40 for a 10% boost');
+    expect(help).toHaveTextContent('0% to 0.5% per $1 unspent, with 0.25% as the default');
+    expect(help).toHaveTextContent('spend $60 and save $40 for a 10% boost');
+    expect(help).toHaveTextContent('Rapid (10 minutes with 60-second player auctions)');
+    expect(help).toHaveTextContent('Once active player auctions finish, a room can close early when every manager either has a full roster or cannot afford the current minimum.');
     expect(help).toHaveTextContent('Existing rooms keep the scoring rules they were created with');
     fireEvent.click(screen.getByRole('button', { name: 'Scoring breakdown' }));
     const guide = screen.getByRole('dialog', { name: 'Scoring breakdown' });

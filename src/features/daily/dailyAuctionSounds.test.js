@@ -27,6 +27,73 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe("quiet, user-controlled Daily sounds", () => {
+  it("keeps auction result cues ahead of chat when the simultaneous batch is full", async () => {
+    const { audio, contexts } = harness();
+    audio.observe(room([{ id: "won", ownBid: 1 }, { id: "lost", ownBid: 1 }]), "me");
+    audio.watchChat("r"); audio.observeChat("r", []); await audio.unlock();
+    await vi.advanceTimersByTimeAsync(10);
+    audio.observe({ ...room(), phase: "finished", members: [
+      { id: "me", roster: [{ id: "won" }] }, { id: "other", roster: [{ id: "lost" }] },
+    ] }, "me");
+    audio.observeChat("r", [{ id: "chat", userId: "other", createdAtMs: Date.now() }]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(contexts[0].oscillators.map(node => node.frequency.setValueAtTime.mock.calls[0][0])).toEqual([196, 294, 880, 1320, 392, 330]);
+  });
+
+  it("plays a short incoming chat cue under Sound FX independently of the auctioneer", async () => {
+    const { audio, contexts } = harness("off", { auctioneer: "on" });
+    const stopChat = audio.watchChat("chat-room");
+    audio.observeChat("chat-room", []); await audio.unlock();
+    await vi.advanceTimersByTimeAsync(10);
+    const muted = { id: "muted", userId: "other", createdAtMs: Date.now() };
+    audio.observeChat("chat-room", [muted]); await vi.advanceTimersByTimeAsync(100);
+    expect(contexts[0].oscillators).toHaveLength(0);
+    audio.setEnabled(true); audio.setAuctioneerEnabled(false);
+    await vi.advanceTimersByTimeAsync(10);
+    const incoming = { id: "fresh", userId: "other", createdAtMs: Date.now() };
+    audio.observeChat("chat-room", [muted, incoming]); await vi.advanceTimersByTimeAsync(100);
+    const tones = contexts[0].oscillators;
+    expect(tones.map(node => node.frequency.setValueAtTime.mock.calls[0][0])).toEqual([659, 880]);
+    expect(tones.every(node => node.type === "sine")).toBe(true);
+    expect(audio.getSnapshot()).toMatchObject({ enabled: true, auctioneerEnabled: false });
+    audio.observeChat("chat-room", [muted, incoming, { id: "mine", userId: "me", createdAtMs: Date.now() }]);
+    await vi.advanceTimersByTimeAsync(500); expect(tones).toHaveLength(2);
+    stopChat();
+  });
+
+  it("never queues chat from before unlock or while muted, including a delayed first delivery", async () => {
+    const { audio, contexts } = harness(); audio.watchChat("room"); audio.observeChat("room", []);
+    const locked = { id: "locked", userId: "other", createdAtMs: Date.now() };
+    await vi.advanceTimersByTimeAsync(100); await audio.unlock();
+    audio.observeChat("room", [locked]); await vi.advanceTimersByTimeAsync(100);
+    expect(contexts[0].oscillators).toHaveLength(0);
+    audio.setEnabled(false); const muted = { id: "muted", userId: "other", createdAtMs: Date.now() };
+    await vi.advanceTimersByTimeAsync(100); audio.setEnabled(true);
+    audio.observeChat("room", [locked, muted]); await vi.advanceTimersByTimeAsync(100);
+    expect(contexts[0].oscillators).toHaveLength(0);
+    audio.observeChat("room", [locked, muted, { id: "fresh", userId: "other", createdAtMs: Date.now() }]);
+    audio.setEnabled(false); // Muting before the 70ms flush cancels the fresh cue too.
+    await vi.advanceTimersByTimeAsync(100); audio.setEnabled(true);
+    await vi.advanceTimersByTimeAsync(100); expect(contexts[0].oscillators).toHaveLength(0);
+  });
+
+  it("suppresses hidden-tab chat and its catch-up response without dropping fresh visible messages", async () => {
+    const { audio, contexts, doc } = harness(); const disconnect = audio.connect();
+    audio.watchChat("room"); audio.observeChat("room", []); await audio.unlock();
+    doc.visibilityState = "hidden"; doc.dispatchEvent(new Event("visibilitychange"));
+    const hidden = { id: "hidden", userId: "other", createdAtMs: Date.now() };
+    audio.observeChat("room", [hidden]); await vi.advanceTimersByTimeAsync(100);
+    const missed = { id: "missed", userId: "other", createdAtMs: Date.now() };
+    await vi.advanceTimersByTimeAsync(100);
+    doc.visibilityState = "visible"; doc.dispatchEvent(new Event("visibilitychange"));
+    audio.observeChat("room", [hidden, missed]); await vi.advanceTimersByTimeAsync(100);
+    expect(contexts[0].oscillators).toHaveLength(0);
+    const fresh = { id: "fresh", userId: "other", createdAtMs: Date.now() };
+    audio.observeChat("room", [hidden, missed, fresh]); await vi.advanceTimersByTimeAsync(100);
+    expect(contexts[0].oscillators).toHaveLength(2);
+    disconnect();
+  });
+
   it("reuses the navigation gesture and plays all five start-countdown tones without another tap", async () => {
     const { audio, browser, contexts } = harness();
     browser.navigator = { userActivation: { hasBeenActive: true } };

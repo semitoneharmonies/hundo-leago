@@ -38,7 +38,9 @@ function DailyDesk({ session, screen, roomId }) {
   const creating = screen === "create" || screen === "practice";
   const practice = screen === "practice";
   const [clockDay, setClockDay] = useState(dailyGameDate);
-  const lobby = useQuery({ ...dailyRead(session, "/rooms"), refetchInterval: 15_000 });
+  const lobby = useQuery({ ...dailyRead(session, "/rooms?compactStarts=1"),
+    // Mutations and stacked rooms share this established cache identity.
+    queryKey: dailyKey(session.user.id, "/rooms"), refetchInterval: 15_000 });
   const mutation = useMutation({
     mutationFn: ({ path, body, key }) => dailyWrite(session, path, body, key),
     onSuccess: async ({ room }, { path }) => {
@@ -102,7 +104,7 @@ function DailyDesk({ session, screen, roomId }) {
         <DailyLobbyScreen rooms={currentRooms.filter(room => room.phase !== "finished")} outlineColours={lobbyRoomOutlines} slate={slate} viewer={session.user} pending={mutation.isPending}
           onJoin={(id) => mutation.mutate({ path: roomPath(id) + "/join", body: {} })} />
         {!slate && (options.length ? options.map(option => <p className="hd-note" key={option.date} role="status">
-          {dayNames[option.day]} · {formatDay(option.date + "T12:00:00Z")} · {slateMessages[option.status]}</p>)
+          {dayNames[option.day] ? dayNames[option.day] + " · " : ""}{formatDay(option.date + "T12:00:00Z")} · {slateMessages[option.status]}</p>)
           : <p className="hd-note" role="status">{lobby.data.slateUnavailable ? slateMessages.unavailable : "No upcoming NHL games are available."}</p>)}
         <div className="hd-lobby-results"><DailyHistory session={session}/><DailyLeaderboard session={session}/></div>
       </>}
@@ -111,7 +113,7 @@ function DailyDesk({ session, screen, roomId }) {
       {screen === "notifications" && <DailyNotifications session={session}/>}
       {creating && lobby.data && <DailyCreateScreen key={screen} options={options}
         today={today}
-        initialDate={(practice ? practiceSlate : slate)?.date ?? options[0]?.date ?? ""}
+        initialDate={practice ? practiceSlate?.date ?? today : today}
         practice={practice} practiceSlate={practiceSlate} viewer={session.user} pending={mutation.isPending}
         onCreate={(body, key) => mutation.mutate({ path: "/rooms", body, key })}
         onCancel={() => navigate(routePaths.daily)} />}

@@ -33,6 +33,7 @@ describe("separate Daily sound controls", () => {
   it("exposes independent names, pressed state and actions", () => {
     const audio = controls();
     expect(screen.getByRole("button", { name: "Sound FX on" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Sound FX on" })).toHaveAttribute("title", expect.stringContaining("Chat, bid"));
     fireEvent.click(screen.getByRole("button", { name: "Auctioneer on" }));
     expect(audio.setAuctioneerEnabled).toHaveBeenCalledWith(false);
     expect(audio.setEnabled).not.toHaveBeenCalled();

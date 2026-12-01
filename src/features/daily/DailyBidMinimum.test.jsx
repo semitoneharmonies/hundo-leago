@@ -28,6 +28,11 @@ beforeEach(() => dailyNow.mockReturnValue(start + 59_000));
 afterEach(() => vi.useRealTimers());
 
 describe('rising Daily bidding minimum', () => {
+  it.each([60, 120, undefined])('shows the saved %s-second player timer rule with a legacy fallback', playerAuctionSeconds => {
+    render(<AuctionBoard room={roomFixture({ playerAuctionSeconds })} {...props(commandFixture())}/>);
+    expect(screen.getByText(new RegExp('Each player auction lasts ' + (playerAuctionSeconds ?? 120) + ' seconds'))).toBeVisible();
+  });
+
   it('uses the server boundary at 1:00 while freezing older player auctions', () => {
     const room = roomFixture();
     expect(nominationMinimum(room, start + 59_999)).toBe(1);

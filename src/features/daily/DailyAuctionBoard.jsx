@@ -186,7 +186,8 @@ function Auctions({ room, prefix, bidButton, resize }) {
   const bids = dailyBidAvailability(room, now);
   const blocked = bids.open && !bids.canBidAdditional;
   const auctionCutoff = "the room’s auction closes";
-  const auctionRule = "Bids stay sealed. Each auction lasts two minutes or until " + auctionCutoff + ", whichever comes first.";
+  const playerAuctionSeconds = room.playerAuctionSeconds ?? 120;
+  const auctionRule = "Bids stay sealed. Each player auction lasts " + playerAuctionSeconds + " seconds or until " + auctionCutoff + ", whichever comes first.";
   useEffect(() => {
     if (!active) return;
     const interval = setInterval(tick, 500);

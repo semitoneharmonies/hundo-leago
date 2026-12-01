@@ -33,7 +33,7 @@ export function DailySoundToggle({ auctioneer = false }) {
     disabled={!available} title={!available ? "Auction audio isn’t supported in this browser"
       : auctioneer ? (settings.auctioneerStatus === "error" ? "Recording couldn’t load. Turn auctioneer off and on to retry."
         : "Quiet auctioneer loop during live auctions; begins after your first interaction")
-        : "Bid, countdown and result sounds; begin after your first interaction"}
+        : "Chat, bid, countdown and result sounds; begin after your first interaction"}
     onClick={() => auctioneer ? audio.setAuctioneerEnabled(!enabled) : audio.setEnabled(!enabled)}>
     <Icon size={16} aria-hidden="true"/>{label + (available ? " " + (enabled ? "on" : "off") : " unavailable")}
   </button>;

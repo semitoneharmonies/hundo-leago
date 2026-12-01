@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { DailyChat } from './DailyChat.jsx';
+import { DailyAudioContext } from './dailyAudioContext.js';
+import { createDailyChatAudioTracker } from './dailyChatAudioEvents.js';
 
 const api = vi.hoisted(() => ({ read:vi.fn(), write:vi.fn() }));
 vi.mock('./dailyApi.js',()=>({ roomPath:id=>'/rooms/'+id,
@@ -13,11 +15,44 @@ beforeAll(()=>{
 beforeEach(()=>localStorage.clear());
 const room={id:'one',name:'Test room',phase:'auction'};
 const session={user:{id:'me'}};
-function mount(props = {}) {
+function mount(props = {}, audio = null) {
   const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
-  const view=render(<QueryClientProvider client={client}><DailyChat session={session} room={room} {...props}/></QueryClientProvider>);
+  const view=render(<QueryClientProvider client={client}><DailyAudioContext.Provider value={audio}><DailyChat session={session} room={room} {...props}/></DailyAudioContext.Provider></QueryClientProvider>);
   return {client,...view};
 }
+it('observes incoming messages with chat closed or open, while own sends and reactions stay silent',async()=>{
+  let time=1000;
+  const play=vi.fn();
+  const audio=createDailyChatAudioTracker({userId:'me',now:()=>time,play});
+  let data={messages:[{id:'history',userId:'other',username:'Other',text:'History',createdAtMs:500}]};
+  api.read.mockImplementation(async()=>data);
+  api.write.mockImplementation(async(_session,_path,input)=>{
+    data={messages:[...data.messages,{id:'mine',userId:'me',username:'Me',text:input.text,createdAtMs:time}]};
+    return data;
+  });
+  const view=mount({},audio);
+  const launcher=screen.getByRole('button',{name:'Chat in Test room'});
+  await waitFor(()=>expect(launcher).toHaveAccessibleDescription('1 unread message'));
+  expect(play).not.toHaveBeenCalled();
+  time+=100;
+  data={messages:[...data.messages,{id:'closed-new',userId:'other',username:'Other',text:'While closed',createdAtMs:time}]};
+  await act(()=>view.client.invalidateQueries({queryKey:['daily','me','/rooms/one/chat']}));
+  await waitFor(()=>expect(play).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(launcher);
+  fireEvent.change(screen.getByLabelText('Message'),{target:{value:'My reply'}});
+  fireEvent.click(screen.getByRole('button',{name:'Send',exact:true}));
+  await waitFor(()=>expect(screen.getByLabelText('Message')).toHaveValue(''));
+  expect(play).toHaveBeenCalledTimes(1);
+  time+=100;
+  data={messages:[...data.messages,{id:'open-new',userId:'other',username:'Other',text:'While open',createdAtMs:time}]};
+  await act(()=>view.client.invalidateQueries({queryKey:['daily','me','/rooms/one/chat']}));
+  await waitFor(()=>expect(play).toHaveBeenCalledTimes(2));
+  data={messages:data.messages.map(message=>({...message,reactions:[{userId:'other',reaction:'like'}]}))};
+  await act(()=>view.client.invalidateQueries({queryKey:['daily','me','/rooms/one/chat']}));
+  expect(play).toHaveBeenCalledTimes(2);
+  view.unmount();view.client.clear();
+});
 it('subscribes while closed, renders plain text and preserves a failed draft for idempotent retry',async()=>{
   const data={readOnly:false,messages:[{id:'m1',username:'Other',text:'<img src=x onerror=alert(1)>'}]};
   api.read.mockResolvedValue(data);api.write.mockRejectedValueOnce(Error('Try again')).mockResolvedValueOnce({...data,messages:[...data.messages,{id:'m2',username:'Me',text:'hello'}]});

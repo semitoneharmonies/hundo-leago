@@ -1,0 +1,15 @@
+.hds-create-games { margin-top:20px; min-width:0; }
+.hds-create-games > p { color:var(--hds-dim); margin:0 0 10px; }
+.hds-create-games table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:.75rem; }
+.hds-create-games caption { text-align:left; font-weight:600; color:var(--hds-paper); padding-bottom:10px; }
+.hds-create-games th,.hds-create-games td { text-align:left; border-bottom:1px solid var(--hds-line); padding:10px 5px; overflow-wrap:anywhere; }
+.hds-create-games thead th { color:var(--hds-dim); font-weight:500; }
+.hds-create-games th:first-child { width:32%; }
+.hds-create-games th:nth-child(2) { width:28%; }
+.hds-create-games tbody th { font-weight:500; }
+.hds-create-games tbody th span { color:var(--hds-dim); }
+.hds-create-games tr[data-included=true] { color:#d7fff4; background:#10342d80; }
+.hds-create-games tr[data-included=false] { color:#919cad; background:#172031; }
+.hds-create-games tr[data-included=false] th { color:#919cad; }
+.hds-create-games tr[data-included=pending] { color:var(--hds-paper); }
+@media(max-width:380px) { .hds-create-games table { font-size:.6875rem; } .hds-create-games th,.hds-create-games td { padding:9px 3px; } }
