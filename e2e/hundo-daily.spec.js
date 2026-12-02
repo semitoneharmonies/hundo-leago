@@ -270,13 +270,12 @@ test("a tomorrow slate with no games cannot create a room for another day", asyn
 
 test("starts practice with today's games after the scheduled room deadline", async ({ page }) => {
   const { writes, slate } = await mockDaily(page, "locked", "open", "locked");
-  await page.goto("/daily");
-  await page.getByRole("link", { name: "Practice now" }).click();
+  await page.goto("/daily/practice");
   await page.getByLabel("Room name").fill("Monday practice");
   await expect(page.getByText(/Bidding starts immediately and lasts 30 minutes/)).toBeVisible();
   await page.getByRole("button", { name: "Start practice room" }).click();
   await expect(page.getByRole("heading", { name: "Monday practice" })).toBeVisible();
-  await expect(page.getByText("Practice roster lock", { exact: true })).toBeVisible();
+  await expect(page.getByText("Practice auction ends", { exact: true })).toBeVisible();
   await expect(page.getByText(/Practice scoring includes stats from the full day/)).toBeVisible();
   expect(writes[0].body).toEqual({ name: "Monday practice", capacity: 8, mode: "practice", slateDate: slate.date });
 });
@@ -322,7 +321,7 @@ test("switches a full room to locked scoring before puck drop without announcing
   }));
   Object.assign(room, { phase: "locked", auctionEndsAt: new Date().toISOString(), auctions: [], availablePlayers: [] });
   expect(Date.parse(room.firstGameAt)).toBeGreaterThan(Date.now());
-  await expect(page.getByText("Rosters locked", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Live scoring", { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole("heading", { name: "Room standings" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Player pool" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Bid on/ })).toHaveCount(0);

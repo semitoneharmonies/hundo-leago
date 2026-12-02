@@ -20,6 +20,10 @@
 :is(.hd-room-box,.hds-room-card)[data-room-outline=teal] { --room-metal:#43aaa7; --room-metal-dark:#205151; --room-metal-light:#d8fffa; --room-metal-shadow:#43aaa733; }
 :is(.hd-room-box,.hds-room-card)[data-room-outline=yellow] { --room-metal:#c8ad50; --room-metal-dark:#65522c; --room-metal-light:#fff7cb; --room-metal-shadow:#c8ad5033; }
 :is(.hd-room-box,.hds-room-card)[data-room-outline=dark-purple] { --room-metal:#7954a8; --room-metal-dark:#36234f; --room-metal-light:#cdb7ef; --room-metal-shadow:#7954a833; }
+:is(.hd-room-box,.hds-room-card)[data-room-outline=orange] { --room-metal:#e6974c; --room-metal-dark:#734721; --room-metal-light:#ffe5c8; --room-metal-shadow:#e6974c33; }
+:is(.hd-room-box,.hds-room-card)[data-room-outline=ice-blue] { --room-metal:#83c9de; --room-metal-dark:#345766; --room-metal-light:#e0f7ff; --room-metal-shadow:#83c9de33; }
+:is(.hd-room-box,.hds-room-card)[data-room-outline=copper] { --room-metal:#c78356; --room-metal-dark:#603d2a; --room-metal-light:#f4dbc8; --room-metal-shadow:#c7835633; }
+:is(.hd-room-box,.hds-room-card)[data-room-outline=lime] { --room-metal:#a6bd61; --room-metal-dark:#4a592c; --room-metal-light:#ecf5cc; --room-metal-shadow:#a6bd6133; }
 .hds-room-card[data-room-outline] {
   border-bottom-color:var(--room-metal);
   background:linear-gradient(to top,var(--room-metal) 0px,color-mix(in srgb,var(--room-metal) 30%,transparent) 18px,transparent 70px),var(--hds-panel);

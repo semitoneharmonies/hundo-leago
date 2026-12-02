@@ -8,7 +8,7 @@ describe("Daily room game selection", () => {
 
   it("includes a future game at the exact roster lock, but excludes earlier starts", () => {
     expect(dailyGameSelection(game, closesAt, now).included).toBe(true);
-    expect(dailyGameSelection({ ...game, startsAtMs: closesAt - 1 }, closesAt, now)).toEqual({ included: false, reason: "Starts before rosters lock" });
+    expect(dailyGameSelection({ ...game, startsAtMs: closesAt - 1 }, closesAt, now)).toEqual({ included: false, reason: "Starts before auction ends" });
   });
   it.each(["LIVE", "CRIT", "FINAL", "OFF", "PPD"])("excludes %s games even if their scheduled time remains in the future", gameState => {
     expect(dailyGameSelection({ ...game, gameState }, closesAt, now).included).toBe(false);

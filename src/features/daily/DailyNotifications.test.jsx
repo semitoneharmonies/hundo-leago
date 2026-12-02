@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DailyNotifications, DailyPushSettings } from './DailyNotifications.jsx';
 import { dailyNotificationCopy } from './dailyNotificationCopy.js';
 import { appRegistration, isInstalled } from '../install/installClient.js';
+import { PushSettings } from '../install/PushSettings.jsx';
+import { SessionContext } from '../session/sessionContext.js';
 
 const api = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn() }));
 vi.mock('./dailyApi.js', () => ({
@@ -15,12 +17,12 @@ vi.mock('./dailyApi.js', () => ({
 }));
 vi.mock('../install/installClient.js', () => ({ appRegistration: vi.fn(), isInstalled: vi.fn() }));
 
-let session, preferences, inbox, subscription, registration, permission;
+let session, preferences, leagoPreferences, inbox, subscription, registration, permission;
 const clients = [];
-function mount(withInbox = false) {
+function mount(withInbox = false, both = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   clients.push(client);
-  return render(<QueryClientProvider client={client}><MemoryRouter>{withInbox ? <DailyNotifications session={session}/> : <DailyPushSettings session={session}/>}</MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><SessionContext.Provider value={session}><MemoryRouter>{both && <PushSettings/>}{withInbox ? <DailyNotifications session={session}/> : <DailyPushSettings session={session}/>}</MemoryRouter></SessionContext.Provider></QueryClientProvider>);
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,8 +45,11 @@ beforeEach(() => {
   registration = { pushManager: { getSubscription: vi.fn().mockResolvedValue(null), subscribe: vi.fn().mockResolvedValue(subscription) } };
   vi.stubGlobal('navigator', { ...navigator, userAgent: 'Android', serviceWorker: { ready: Promise.resolve(registration) } });
   appRegistration.mockResolvedValue(registration); isInstalled.mockReturnValue(true);
-  session = { user: { id: 'daily-user' }, httpClient: { request: vi.fn(async path => ({ data: path.endsWith('/settings')
-    ? { available: true, publicKey: 'BA', preferences: { trade_received: false } } : { enabled: true } })) } };
+  leagoPreferences = { enabled: false, trade_received: false };
+  session = { status: 'authenticated', user: { id: 'daily-user' }, httpClient: { request: vi.fn(async (path, options) => {
+    if (path.endsWith('/settings') && options?.method === 'POST') leagoPreferences = { ...options.body.preferences };
+    return { data: path.endsWith('/settings') ? { available: true, publicKey: 'BA', preferences: { ...leagoPreferences } } : { enabled: true } };
+  }) } };
 });
 afterEach(() => { cleanup(); for (const client of clients.splice(0)) client.clear(); vi.unstubAllGlobals(); });
 
@@ -66,7 +71,7 @@ it('shows the server default for New rooms without writing settings or asking fo
   preferences.roomCreated = true;
   mount();
   expect(await screen.findByRole('checkbox', { name: 'New rooms' })).toBeChecked();
-  expect(screen.getByText('New room alerts are included when app notifications are enabled. You can turn them off here. Your Daily inbox keeps every update.')).toBeInTheDocument();
+  expect(screen.getByText('Choose Daily alerts independently from Leago. Turning Daily off keeps your alert-type choices. Your Daily inbox keeps every update.')).toBeInTheDocument();
   expect(api.write).not.toHaveBeenCalled();
   expect(permission).not.toHaveBeenCalled();
   expect(appRegistration).not.toHaveBeenCalled();
@@ -188,6 +193,31 @@ it('distinguishes the five Daily reminder and result messages', () => {
   expect(dailyNotificationCopy({ type: 'daily_auction_reminder', messageData })).toContain('starts in 10 minutes');
   expect(dailyNotificationCopy({ type: 'daily_auction_started', messageData })).toContain('Bidding is open');
   expect(dailyNotificationCopy({ type: 'daily_auction_idle', messageData })).toContain('15 minutes left. You haven’t signed a player yet');
-  expect(dailyNotificationCopy({ type: 'daily_auction_ended', messageData })).toContain('Your roster is locked');
+  expect(dailyNotificationCopy({ type: 'daily_auction_ended', messageData })).toContain('Your team is ready');
   expect(dailyNotificationCopy({ type: 'daily_room_won', messageData })).toContain('You won with 24.50 FP! Final scores are in');
+});
+
+for (const leagoEnabled of [false, true]) for (const dailyEnabled of [false, true]) {
+  it(`keeps independent master controls: Leago ${leagoEnabled}, Daily ${dailyEnabled}`, async () => {
+    leagoPreferences.enabled = leagoEnabled; preferences.enabled = dailyEnabled;
+    mount(false, true);
+    const leago = await screen.findByRole('checkbox', { name: 'Leago push alerts on' });
+    const daily = await screen.findByRole('checkbox', { name: 'Daily push alerts on' });
+    expect(leago.checked).toBe(leagoEnabled); expect(daily.checked).toBe(dailyEnabled);
+    fireEvent.click(daily); await screen.findByText('Daily preferences saved.');
+    expect(preferences.enabled).toBe(!dailyEnabled); expect(leagoPreferences.enabled).toBe(leagoEnabled);
+    expect(preferences.roomCreated).toBe(false); expect(leagoPreferences.trade_received).toBe(false);
+    fireEvent.click(leago); await screen.findByText('Leago preferences saved.');
+    expect(leagoPreferences.enabled).toBe(!leagoEnabled); expect(preferences.enabled).toBe(!dailyEnabled);
+    expect(subscription.unsubscribe).not.toHaveBeenCalled(); expect(permission).not.toHaveBeenCalled();
+    expect(session.httpClient.request.mock.calls.some(([path]) => path.includes('/subscriptions'))).toBe(false);
+  });
+}
+
+it('shows a missing Daily master as off and does not infer consent from device setup', async () => {
+  delete preferences.enabled; mount();
+  expect(await screen.findByRole('checkbox', { name: 'Daily push alerts on' })).not.toBeChecked();
+  fireEvent.click(await screen.findByRole('button', { name: 'Enable on this device' }));
+  await screen.findByText('This device is ready for push alerts.');
+  expect(api.write).not.toHaveBeenCalled(); expect(leagoPreferences.enabled).toBe(false);
 });

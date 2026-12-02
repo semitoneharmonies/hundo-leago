@@ -113,5 +113,5 @@ export function formatRoomTime(value) {
 }
 
 export const phaseLabels = {
-  waiting: "Waiting", auction: "Auction live", locked: "Rosters locked", finished: "Final", void: "Slate cancelled", closed: "Closed",
+  waiting: "Waiting", auction: "Auction live", locked: "Live scoring", finished: "Final", void: "Room voided", closed: "Closed",
 };

@@ -85,7 +85,7 @@ export function DailyAuctionOpeningBanner({ room, viewerId }) {
       aria-hidden={!active}>
       <strong className="hd-opening-title">Auction open</strong>
       <p>{room.biddingVersion === MINUTE_FLOOR_VERSION
-        ? 'Opening bids start at $1 and rise $1 each minute. Players already up for auction keep their original minimum.'
+        ? `Opening bids start at $1 and rise $1 every ${room.auctionFormat === 'rapid' ? '30 seconds' : 'minute'}. Players already up for auction keep their original minimum.`
         : `Minimum bid $${room.rules?.minBid ?? 1}. Each player auction has its own timer.`}</p>
     </div>
   </div>;

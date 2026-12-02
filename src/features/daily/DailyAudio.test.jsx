@@ -12,12 +12,20 @@ function controls(settings = {}) {
     getSnapshot: () => snapshot,
     setEnabled: vi.fn(value => publish({ enabled: value })),
     setAuctioneerEnabled: vi.fn(value => publish({ auctioneerEnabled: value })),
+    unlock: vi.fn(() => publish({ audioReady: true })),
   };
   render(<DailyAudioContext.Provider value={audio}><DailySoundToggle/><DailySoundToggle auctioneer/></DailyAudioContext.Provider>);
   return audio;
 }
 
 describe("separate Daily sound controls", () => {
+  it("offers activation when browser audio has not started without toggling the user's preference off", () => {
+    const audio = controls({ audioReady: false });
+    fireEvent.click(screen.getByRole("button", { name: "Sound FX · tap to enable" }));
+    expect(audio.unlock).toHaveBeenCalledOnce();
+    expect(audio.setEnabled).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Sound FX on" })).toHaveAttribute("aria-pressed", "true");
+  });
   it("observes joined lobby deadlines, retains updates and forgets rooms on navigation", () => {
     const audio = { observe: vi.fn(), forget: vi.fn() };
     const joined = { id: "mine", joined: true, phase: "waiting", auctionStartsAt: "2026-11-25T02:00:00Z" };

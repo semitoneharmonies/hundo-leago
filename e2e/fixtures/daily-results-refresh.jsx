@@ -60,6 +60,7 @@ const liveRoom = {
 const waitingRoom = {
   ...finishedRoom, id: 'waiting-room', name: 'Tonight’s Auction', phase: 'waiting', joined: false,
   memberCount: 1, members: [runnerUp], winners: [], auctionStartsAt: at(2 * hour), auctionEndsAt: at(3 * hour), firstGameAt: at(4 * hour),
+  availablePlayers: [], auctions: [], rules: { minBid: 1, cap: 100 },
 };
 const archivedWinners = [
   { id: 'archive-first', name: 'North Shore', points: 41.8, comment: 'Congratu-fucking-lations.' },

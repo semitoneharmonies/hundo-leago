@@ -219,7 +219,7 @@ function Auctions({ room, prefix, bidButton, resize }) {
     })}</ul>
     <p className="hda-explanation" title={auctionRule}>
       <span className="hda-rule-full">{auctionRule}</span>
-      <span className="hda-rule-compact">Sealed bids · 2 min or roster lock.</span>
+      <span className="hda-rule-compact">Sealed bids · {playerAuctionSeconds}s or room deadline.</span>
     </p>
     <PanelResizeHandle name="Live auctions" prefix={prefix} resize={resize}/>
   </section>;

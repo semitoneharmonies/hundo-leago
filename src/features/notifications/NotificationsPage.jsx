@@ -22,8 +22,6 @@ import { money } from "../../shared/hundoFormat.js";
 import { formatDay, formatTime } from "../daily/dailyApi.js";
 import { useSession } from "../session/sessionContext.js";
 import { PushSettings } from "../install/PushSettings.jsx";
-import { useInstalledApp } from "../install/useInstalledApp.js";
-import { useDesktopLayout } from "../../shared/useDesktopLayout.js";
 import "./NotificationPushSettings.css";
 import {
   getFreeAgentDraftNotificationListCopy,
@@ -484,8 +482,6 @@ function NotificationReadAction({ notification, label }) {
 
 export function NotificationsPage() {
   const session = useSession();
-  const desktop = useDesktopLayout();
-  const installed = useInstalledApp();
   const leagues = useQuery({ ...visibleLeaguesQuery(session.httpClient), enabled: session.status === "authenticated", retry: false });
   const [view, setView] = useState("unread");
   const [cursor, setCursor] = useState(null);
@@ -550,9 +546,9 @@ export function NotificationsPage() {
         }
       />
 
-      {(!desktop || installed) && <Surface className="hl-notification-push-settings">
-        <PushSettings heading="Push notifications" compactOptions installationHelp={<Link to={routePaths.install}>How to install</Link>} />
-      </Surface>}
+      <Surface className="hl-notification-push-settings">
+        <PushSettings heading="Leago push alerts" compactOptions installationHelp={<Link to={routePaths.install}>How to install</Link>} />
+      </Surface>
 
       <Surface className="hl-notifications-panel">
         <label className="hl-field hl-compact-filter">Notification type

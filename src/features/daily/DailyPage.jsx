@@ -41,6 +41,7 @@ function DailyDesk({ session, screen, roomId }) {
   const lobby = useQuery({ ...dailyRead(session, "/rooms?compactStarts=1"),
     // Mutations and stacked rooms share this established cache identity.
     queryKey: dailyKey(session.user.id, "/rooms"), refetchInterval: 15_000 });
+  const primaryRoom = useQuery({ ...dailyRead(session, roomPath(roomId || "none")), enabled: Boolean(roomId) });
   const mutation = useMutation({
     mutationFn: ({ path, body, key }) => dailyWrite(session, path, body, key),
     onSuccess: async ({ room }, { path }) => {
@@ -66,7 +67,7 @@ function DailyDesk({ session, screen, roomId }) {
     return () => clearInterval(timer);
   }, [lobby.data]);
   const today = slateOptions?.find(option => option.day === "today")?.date ?? practiceSlate?.date ?? clockDay;
-  const currentRooms = rooms.filter(room => !isDailyHistoryRoom(room, today));
+  const currentRooms = rooms.filter(room => !["void", "closed"].includes(room.phase) && !isDailyHistoryRoom(room, today));
   const viewingHistoryRoom = isDailyHistoryRoom(rooms.find(room => room.id === roomId) ?? {}, today);
   const otherVisibleRooms = roomId && !viewingHistoryRoom ? currentRooms.filter(room => room.joined && room.id !== roomId) : [];
   const roomOutlines = assignRoomOutlineColours(roomId ? [roomId, ...otherVisibleRooms.map(room => room.id)] : []);
@@ -75,7 +76,8 @@ function DailyDesk({ session, screen, roomId }) {
   const lobbyRoomOutlines = new Map(screen === "lobby" ? currentRooms.map(room =>
     [room.id, assignRoomOutlineColours([room.id, ...joinedRoomIds]).get(room.id)]) : []);
   const options = slateOptions ?? (slate ? [{ ...slate, status: "open" }] : []);
-  const showCreateLinks = screen === "lobby" || ["auction", "waiting"].includes(rooms.find(room => room.id === roomId)?.phase);
+  const showAudioControls = Boolean(roomId) && ["auction", "waiting"].includes(
+    primaryRoom.data?.room?.phase ?? rooms.find(room => room.id === roomId)?.phase);
   useEffect(() => {
     for (const room of lobby.data?.rooms ?? []) {
       if (room.joined) rememberParticipation(session.user.id, room.auctionStartsAt);
@@ -85,12 +87,8 @@ function DailyDesk({ session, screen, roomId }) {
     <nav className="hd-nav hd-nav-actions" aria-label="Daily navigation">
       {screen !== "lobby" && <Link className="hd-action hd-back" to={routePaths.daily}>
         <ArrowLeft size={15} aria-hidden="true" />All rooms</Link>}
-      <DailySoundToggle auctioneer />
-      <DailySoundToggle />
-      <DailyHelp />
-      <DailyScoringGuide />
-      {showCreateLinks && practiceSlate?.status === "available" && <Link className="hd-action hd-practice-link" to={routePaths.dailyPractice}>Practice now</Link>}
-      {showCreateLinks && slate && <Link className="hd-action hd-primary" to={routePaths.dailyCreate}>Open a room</Link>}
+      <div className="hd-help-actions"><DailyHelp /><DailyScoringGuide /></div>
+      {showAudioControls && <div className="hd-audio-actions"><DailySoundToggle auctioneer /><DailySoundToggle /></div>}
     </nav>
     <main className="hd-content">
       <DailyReminders inDaily />
@@ -112,6 +110,7 @@ function DailyDesk({ session, screen, roomId }) {
       {screen === "profile" && <DailyProfile session={session}/>}
       {screen === "notifications" && <DailyNotifications session={session}/>}
       {creating && lobby.data && <DailyCreateScreen key={screen} options={options}
+        creationDefaults={lobby.data.creationDefaults}
         today={today}
         initialDate={practice ? practiceSlate?.date ?? today : today}
         practice={practice} practiceSlate={practiceSlate} viewer={session.user} pending={mutation.isPending}

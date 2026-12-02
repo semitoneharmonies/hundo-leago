@@ -11,7 +11,9 @@ export function nominationMinimum(room, now = dailyNow()) {
   if (room.biddingVersion !== MINUTE_FLOOR_VERSION || room.phase !== 'auction' || !Number.isFinite(next)) return base;
   const end = Date.parse(room.auctionEndsAt);
   const elapsed = Math.min(now, Number.isFinite(end) ? end - 1 : now) - next;
-  return elapsed < 0 ? base : base + 1 + Math.floor(elapsed / 60_000);
+  const interval = [30_000, 60_000].includes(room.nominationMinimumIntervalMs)
+    ? room.nominationMinimumIntervalMs : room.auctionFormat === 'rapid' ? 30_000 : 60_000;
+  return elapsed < 0 ? base : base + 1 + Math.floor(elapsed / interval);
 }
 
 export function playerMinimum(room, player, now = dailyNow()) {

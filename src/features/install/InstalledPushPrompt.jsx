@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
 import { useSession } from "../session/sessionContext.js";
 import { useInstalledApp } from "./useInstalledApp.js";
@@ -51,14 +51,14 @@ function FirstPushPrompt({ session }) {
   }
   if (dismissed || !settings.data?.available || !settings.data.publicKey) return null;
   return <section className="hl-installed-push-prompt hl-surface" aria-labelledby="installed-push-title">
-    <h2 id="installed-push-title">Turn on notifications?</h2>
-    <p>Get trade offers, auction updates and roster reminders on your phone.</p>
+    <h2 id="installed-push-title">Set up notifications on this device?</h2>
+    <p>Prepare this device for alerts. Choose Leago and Daily separately in their notification settings; device setup does not turn either on.</p>
     <div className="hl-installed-push-prompt__actions">
-      <button type="button" className="hl-button hl-button--primary" disabled={busy} onClick={enable}>{busy ? "Enabling…" : "Enable notifications"}</button>
+      <button type="button" className="hl-button hl-button--primary" disabled={busy} onClick={enable}>{busy ? "Setting up…" : "Set up this device"}</button>
       <button type="button" className="hl-button hl-button--quiet" disabled={busy} onClick={dismiss}>Not now</button>
     </div>
     {error && <p role="alert">{error}</p>}
-    <small>You can change this later in Notifications.</small>
+    <small>Choose alerts in <Link to={routePaths.notifications}>Leago Notifications</Link> or <Link to={routePaths.dailyNotifications}>Daily Notifications</Link>.</small>
   </section>;
 }
 

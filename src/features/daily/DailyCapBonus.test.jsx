@@ -37,7 +37,8 @@ describe('Daily cap bonus presentation', () => {
     const roster = screen.getByRole('table', { name: 'Your roster slots' });
     expect(within(roster).getByRole('row', { name: /F1 Value team Skater/ })).toHaveTextContent('38.00');
     expect(roster.querySelectorAll('tfoot tr')).toHaveLength(1);
-    expect(roster.querySelector('tfoot')).toHaveTextContent('Team total$60+10%+3.8041.80 FP');
+    expect(roster.querySelector('tfoot')).toHaveTextContent('Team total$60+10%41.80 FP');
+    expect(within(roster).queryByRole('columnheader', { name: 'Cap bonus' })).not.toBeInTheDocument();
     fireEvent.click(within(first).getByRole('button', { name: 'Value team (you)' }));
     const expanded = standings.querySelector('.hds-roster-rows');
     expect(within(expanded).getByRole('row', { name: /F1 Stats collected Value team Skater/ })).toHaveTextContent('38.00');
@@ -74,7 +75,7 @@ describe('Daily cap bonus presentation', () => {
     const help = screen.getByRole('dialog', { name: 'What is Hundo Daily?' });
     expect(help).toHaveTextContent('0% to 0.5% per $1 unspent, with 0.25% as the default');
     expect(help).toHaveTextContent('spend $60 and save $40 for a 10% boost');
-    expect(help).toHaveTextContent('Rapid (10 minutes with 60-second player auctions)');
+    expect(help).toHaveTextContent('Rapid (10 minutes maximum with 60-second player auctions)');
     expect(help).toHaveTextContent('Once active player auctions finish, a room can close early when every manager either has a full roster or cannot afford the current minimum.');
     expect(help).toHaveTextContent('Existing rooms keep the scoring rules they were created with');
     fireEvent.click(screen.getByRole('button', { name: 'Scoring breakdown' }));

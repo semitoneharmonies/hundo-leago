@@ -31,28 +31,32 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     else browser.localStorage.setItem(auctioneerPreferenceKey(userId), auctioneerEnabled ? "on" : "off");
   } catch { /* Device storage is optional. */ }
   let context = null, master = null, flushTimer = null, connection = null;
-  let snapshot = { enabled, auctioneerEnabled, auctioneerStatus: "idle",
+  let snapshot = { enabled, audioReady: false, auctioneerEnabled, auctioneerStatus: "idle",
     available: Boolean(browser?.AudioContext || browser?.webkitAudioContext) };
   const listeners = new Set(), voices = new Set(), pending = new Set(), lastPlayed = new Map();
+  const openingRooms = new Map(), openingSchedules = new Map();
   const publish = () => { snapshot = { ...snapshot, enabled, auctioneerEnabled }; for (const listener of listeners) listener(); };
   const auctioneer = createAuctioneerLoop({ now, browser, doc, getContext: () => context,
     isEnabled: () => auctioneerEnabled,
     onStatus: auctioneerStatus => { snapshot = { ...snapshot, auctioneerStatus }; publish(); } });
   const visible = () => doc?.visibilityState !== "hidden";
-  function stop() {
+  function stopVoice({ oscillator, gain }) {
+    if (!context) return;
+    try {
+      gain.gain.cancelScheduledValues(context.currentTime);
+      gain.gain.setTargetAtTime(0, context.currentTime, .005);
+      oscillator.stop(context.currentTime + .025);
+    } catch { /* A short cue may already have finished. */ }
+  }
+  function stop({ keepOpenings = false } = {}) {
     clearTimeout(flushTimer); flushTimer = null; pending.clear();
     if (!context) return;
-    for (const { oscillator, gain } of voices) {
-      try {
-        gain.gain.cancelScheduledValues(context.currentTime);
-        gain.gain.setTargetAtTime(0, context.currentTime, .005);
-        oscillator.stop(context.currentTime + .025);
-      } catch { /* A short cue may already have finished. */ }
-    }
+    for (const voice of voices) if (!keepOpenings || !voice.opening) stopVoice(voice);
+    if (!keepOpenings) openingSchedules.clear();
   }
-  function tone([frequency, offset, duration, volume, type = "sine"], at) {
+  function tone([frequency, offset, duration, volume, type = "sine"], at, opening = false) {
     const oscillator = context.createOscillator(), gain = context.createGain();
-    const voice = { oscillator, gain };
+    const voice = { oscillator, gain, opening };
     const start = at + offset;
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, start);
@@ -62,6 +66,36 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     oscillator.connect(gain); gain.connect(master); voices.add(voice);
     oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); voices.delete(voice); };
     oscillator.start(start); oscillator.stop(start + duration + .025);
+    return voice;
+  }
+  function syncOpenings() {
+    const time = now();
+    const deadlines = new Set([...openingRooms.values()]
+      .filter(room => room.joined && room.phase === "waiting")
+      .map(room => Date.parse(room.auctionStartsAt)).filter(deadline => Number.isFinite(deadline) && deadline > time));
+    for (const [deadline, scheduled] of openingSchedules) {
+      if (enabled && context?.state === "running" && deadlines.has(deadline)) continue;
+      scheduled.forEach(stopVoice); openingSchedules.delete(deadline);
+    }
+    if (!enabled || context?.state !== "running") return;
+    for (const deadline of deadlines) {
+      if (openingSchedules.has(deadline)) continue;
+      const scheduled = [];
+      openingSchedules.set(deadline, scheduled);
+      // Schedule on the audio clock now. These tones survive hidden-tab timer
+      // throttling and do not require a JavaScript callback in each final second.
+      for (let seconds = 5; seconds >= 1; seconds--) {
+        const delay = (deadline - seconds * 1000 - time) / 1000;
+        if (delay < 0) continue; // Never replay missed countdown seconds.
+        try {
+          for (const note of cues.countdown) scheduled.push(tone(note, context.currentTime + delay, true));
+        } catch { scheduled.forEach(stopVoice); openingSchedules.delete(deadline); break; }
+      }
+    }
+  }
+  function contextStateChanged() {
+    snapshot = { ...snapshot, audioReady: context?.state === "running" };
+    syncOpenings(); publish();
   }
   function flush() {
     flushTimer = null;
@@ -87,7 +121,9 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     pending.add(cue);
     flushTimer ??= setTimeout(flush, 70);
   }
-  const tracker = createAuctionAudioTracker({ play, now });
+  // Opening countdowns use pre-scheduled audio; other short effects retain
+  // their existing visible-page behavior and coalescing.
+  const tracker = createAuctionAudioTracker({ play: cue => { if (cue !== "countdown") play(cue); }, now });
   const chat = createDailyChatAudioTracker({ userId, play, now });
   async function unlock() {
     if ((!enabled && !auctioneerEnabled) || !visible() || !snapshot.available) return;
@@ -97,8 +133,10 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
         const AudioContext = browser.AudioContext || browser.webkitAudioContext;
         context = new AudioContext();
         master = context.createGain(); master.gain.value = .12; master.connect(context.destination);
+        context.addEventListener?.("statechange", contextStateChanged);
       }
       if (context.state !== "running") await context.resume();
+      contextStateChanged();
       if (!wasReady && enabled && context.state === "running") chat.resume();
       auctioneer.retry();
     } catch { /* Autoplay restrictions or interrupted mobile audio must not block bidding. */ }
@@ -115,15 +153,24 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     publish(); auctioneer.sync();
     if (auctioneerEnabled) void unlock();
   }
-  function observe(room, viewerId) { tracker.observe(room, viewerId); auctioneer.observe(room); }
-  function forget(roomId) { tracker.forget(roomId); auctioneer.forget(roomId); }
+  function observe(room, viewerId) {
+    tracker.observe(room, viewerId); auctioneer.observe(room);
+    if (room?.id) {
+      const previous = openingRooms.get(room.id);
+      // A delayed waiting response must not revive an opening after the room
+      // has started or been cancelled. Waiting rooms can still be rescheduled.
+      if (previous && previous.phase !== "waiting" && room.phase === "waiting") return;
+      openingRooms.set(room.id, room); syncOpenings();
+    }
+  }
+  function forget(roomId) { tracker.forget(roomId); auctioneer.forget(roomId); openingRooms.delete(roomId); syncOpenings(); }
   function connect() {
     if (connection) return connection;
     const gesture = event => { if (event.isTrusted) void unlock(); };
     const resumeActivated = () => {
       if (browser.navigator?.userActivation?.hasBeenActive) void unlock();
     };
-    const visibility = () => { stop(); tracker.rebaseline(); chat.resume(); auctioneer.sync(); if (visible()) resumeActivated(); };
+    const visibility = () => { stop({ keepOpenings: true }); tracker.rebaseline(); chat.resume(); auctioneer.sync(); if (visible()) resumeActivated(); };
     doc.addEventListener("pointerdown", gesture, true);
     doc.addEventListener("click", gesture, true);
     doc.addEventListener("keydown", gesture, true);
@@ -139,6 +186,8 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
       doc.removeEventListener("keydown", gesture, true);
       doc.removeEventListener("visibilitychange", visibility);
       const previous = context; context = null; master = null;
+      previous?.removeEventListener?.("statechange", contextStateChanged);
+      snapshot = { ...snapshot, audioReady: false }; openingSchedules.clear(); publish();
       voices.clear();
       try { void previous?.close()?.catch(() => {}); } catch { /* Already closed. */ }
       connection = null;
@@ -147,7 +196,7 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
   }
   return { ...tracker, observe, forget,
     watchChat: chat.watchChat, observeChat: chat.observeChat,
-    roomCreated: room => { tracker.roomCreated(room, userId); auctioneer.observe(room); },
+    roomCreated: room => { tracker.roomCreated(room, userId); observe(room, userId); },
     connect, unlock, setEnabled, setAuctioneerEnabled,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); },
     getSnapshot: () => snapshot };

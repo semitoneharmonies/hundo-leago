@@ -28,7 +28,7 @@ test('later starts update game inclusion and recommendations before a Rapid room
   await expect(capacity).toHaveValue('10');
   await start.selectOption('2026-11-30T23:30:00.000Z'); // 16:30 PT, locks17:00.
   await expect(games.getByText('Included', { exact: true })).toHaveCount(4);
-  await expect(games.getByText('Starts before rosters lock', { exact: true })).toHaveCount(2);
+  await expect(games.getByText('Starts before auction ends', { exact: true })).toHaveCount(2);
   await expect(capacity).toHaveValue('8');
   await capacity.selectOption('12');
   await page.getByRole('radio', { name: 'Rapid', exact: true }).check();

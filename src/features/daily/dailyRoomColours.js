@@ -1,4 +1,4 @@
-export const ROOM_OUTLINE_COLOURS = Object.freeze(['blue', 'green', 'red', 'silver', 'pink', 'teal', 'yellow', 'dark-purple']);
+export const ROOM_OUTLINE_COLOURS = Object.freeze(['blue', 'green', 'red', 'silver', 'pink', 'teal', 'yellow', 'dark-purple', 'orange', 'ice-blue', 'copper', 'lime']);
 
 function colourSeed(id) {
   let hash = 2166136261;
@@ -7,7 +7,8 @@ function colourSeed(id) {
 }
 
 // Random room IDs seed the palette, so polling and reordering never reroll it.
-// Resolve collisions within the displayed stack; reuse only after all eight.
+// Legacy-room fallback. Persisted server assignments take priority in each view.
+// Resolve collisions within the displayed stack; reuse only after the full palette.
 export function assignRoomOutlineColours(roomIds) {
   const colours = new Map(), used = new Set();
   const ids = [...new Set(roomIds.filter(id => typeof id === 'string' && id))].sort();

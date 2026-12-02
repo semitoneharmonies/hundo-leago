@@ -40,7 +40,7 @@ describe('Daily auction-opening banner', () => {
     intersect();
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent('Auction open');
-    expect(banner).toHaveTextContent('Opening bids start at $1 and rise $1 each minute. Players already up for auction keep their original minimum.');
+    expect(banner).toHaveTextContent('Opening bids start at $1 and rise $1 every minute. Players already up for auction keep their original minimum.');
     expect(banner).not.toHaveTextContent(/cap|positive FP/i);
     expect(banner).toHaveAttribute('aria-live', 'polite');
     expect(container.querySelector('.hd-opening-fallback')).toBeNull();

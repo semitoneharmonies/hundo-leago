@@ -25,7 +25,7 @@ export function dailyGameSelection(game, closesAt, now) {
   if (!["FUT", "PRE"].includes(game.gameState)) return { included: false, reason: "Unavailable" };
   if (!Number.isFinite(closesAt)) return { included: null, reason: "Choose a start time" };
   return start >= closesAt ? { included: true, reason: "Included" }
-    : { included: false, reason: "Starts before rosters lock" };
+    : { included: false, reason: "Starts before auction ends" };
 }
 
 export function roomAuctionDetails(room) {

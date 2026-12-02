@@ -87,8 +87,8 @@ it('lets the creator disable the bonus and changes the creation retry key with t
 it('labels bonus-on, bonus-off and legacy lobby rooms before joining',()=>{
  const base={date,firstGameAt,auctionStartsAt:startsAt,phase:'waiting',capacity:4,memberCount:1};
  render(<MemoryRouter>{[.25,0,undefined].map((rate,i)=><RoomCard key={i} viewer={{id:"viewer"}} room={{...base,id:String(i),name:'Room '+i,capBonusRatePercent:rate}} onJoin={()=>{}}/>)}</MemoryRouter>);
- expect(screen.getByText('Cap bonus on · 0.25%/$1 saved')).toBeVisible();
- expect(screen.getAllByText('Cap bonus off')).toHaveLength(2);
+ expect(screen.getByText('0.25%')).toBeVisible();
+ expect(screen.getAllByText('0%')).toHaveLength(2);
 });
 
 const today = "2026-11-30";
@@ -128,7 +128,7 @@ it("shows eight dates and a chronological chart, then updates eligible games and
   fireEvent.change(screen.getByLabelText("Auction start time"), { target: { value: laterStart } });
   expect(screen.getByText("1 of 6 games included")).toBeVisible();
   expect(screen.getByLabelText("Maximum managers")).toHaveValue("6");
-  expect(within(chart).getAllByText("Starts before rosters lock")).toHaveLength(4);
+  expect(within(chart).getAllByText("Starts before auction ends")).toHaveLength(4);
 });
 
 it("preserves a manual manager count while recomputing the recommendation and supports custom capacity", () => {
@@ -202,7 +202,7 @@ it("labels rapid and legacy Standard rooms distinctly while preserving their met
   const rapid = screen.getByText("Fast").closest("li");
   expect(rapid).toHaveAttribute("data-room-outline", "silver");
   expect(rapid).toHaveAttribute("data-auction-format", "rapid");
-  expect(rapid).toHaveTextContent("Rapid · 10 min · 60s players");
-  expect(rapid).toHaveTextContent("Cap bonus on · 0.1%/$1 saved");
-  expect(screen.getByText("Old").closest("li")).toHaveTextContent("Standard · 30 min · 120s players");
+  expect(within(rapid).getByRole('button', { name: 'Rapid auction timing' })).toBeVisible();
+  expect(rapid).toHaveTextContent("Cap savings bonus 0.1% per $1 saved");
+  expect(within(screen.getByText("Old").closest("li")).getByRole('button', { name: 'Standard auction timing' })).toBeVisible();
 });

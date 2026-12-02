@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { DailySlateGames } from "./DailySlateGames.jsx";
-import { Gavel, Plus, Zap } from "lucide-react";
+import { Gavel, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
 import { DailyScoreRoster, StatsCollectionLegend } from "./DailyScoreRoster.jsx";
@@ -8,7 +8,9 @@ import { DailyStandingsTable } from "./DailyStandingsTable.jsx";
 import { DailyWinnerBanner } from "./DailyWinnerBanner.jsx";
 import { dailyNow, formatDay, formatRoomTimeParts, formatTime, phaseLabels } from "./dailyApi.js";
 import { dailyStartTimes } from "./dailyStartTimes.js";
-import { auctionFormatDetails, capRateText, dailyGameSelection, recommendedManagers, roomAuctionDetails } from "./dailyRoomOptions.js";
+import { auctionFormatDetails, capRateText, dailyGameSelection, recommendedManagers } from "./dailyRoomOptions.js";
+import { DailyFormatBadge } from "./DailyFormatBadge.jsx";
+import { defaultDailyRoomName } from "./dailyRoomName.js";
 import { DailyCreateGames } from "./DailyCreateGames.jsx";
 import { DailyCreateConfirmation } from "./DailyCreateConfirmation.jsx";
 import { DailyLiveScoring } from './DailyLiveScoring.jsx';
@@ -37,16 +39,19 @@ export function RoomCard({ room, slate, viewer, pending, onJoin, outlineColour }
     (viewer?.id === room.commissionerId ? viewer.displayName : null);
   const otherDay = !slate || room.date !== slate.date || formatDay(room.auctionStartsAt) !== formatDay(room.firstGameAt);
   const auctionTime = formatRoomTimeParts(room.auctionStartsAt);
-  const format = roomAuctionDetails(room);
   const rapid = room.auctionFormat === "rapid";
-  return <li className="hds-room-card" data-room-outline={outlineColour} data-auction-format={rapid ? "rapid" : "standard"}>
+  const afterAuction = ["locked", "finished"].includes(room.phase);
+  const scored = (room.members || []).filter(member => Number.isFinite(member.points));
+  const leadPoints = Math.max(...scored.map(member => member.points));
+  const leaders = room.leaders || (room.winners?.length ? room.winners : scored.filter(member => member.points === leadPoints));
+  return <li className="hds-room-card" data-room-outline={room.outlineColour || outlineColour} data-auction-format={rapid ? "rapid" : "standard"}>
     <div className="hds-room-name"><h3>{room.name}</h3>
       {room.joined && <small className="hds-your-room">Your room</small>}
-      <small className="hds-format-badge">{rapid && <Zap size={12} aria-hidden="true"/>}{format.label} · {format.minutes} min · {format.playerSeconds}s players</small>
+      <DailyFormatBadge room={room}/>
       <small className="hds-cap-choice" data-enabled={room.capBonusRatePercent > 0}
         title={room.capBonusRatePercent > 0 ? capRateText(room.capBonusRatePercent) + "% extra positive team FP per $1 unspent" : "Team score uses hockey FP only"}>
-        Cap bonus {room.capBonusRatePercent > 0 ? "on · " + capRateText(room.capBonusRatePercent) + "%/$1 saved" : "off"}</small>
-      {room.winners?.length ? <small>Winner{room.winners.length > 1 ? "s" : ""} · {room.winners.map(w => w.name).join(" & ")}</small>
+        Cap savings bonus <b>{capRateText(room.capBonusRatePercent ?? 0)}%</b> per $1 saved</small>
+      {room.phase !== "void" && room.winners?.length ? <small>Winner{room.winners.length > 1 ? "s" : ""} · {room.winners.map(w => w.name).join(" & ")}</small>
         : (room.mode === "practice" || room.phase !== "waiting") && <small>{[room.mode === "practice" && "Practice room", phaseLabels[room.phase]].filter(Boolean).join(" · ")}</small>}
     </div>
     <div className="hds-auction-ticket">
@@ -56,7 +61,7 @@ export function RoomCard({ room, slate, viewer, pending, onJoin, outlineColour }
         <strong className="hds-ticket-time">{auctionTime.clock}{" "}<span>{auctionTime.period} PT</span></strong>
       </time>
     </div>
-    <div className="hds-room-cell hds-room-commish"><span>Commish</span><strong>{owner || "—"}</strong></div>
+    <div className="hds-room-cell hds-room-commish"><span>{afterAuction ? "Leader" : "Commish"}</span><strong>{afterAuction ? leaders.map(member => member.name).join(" & ") || "—" : owner || "—"}</strong></div>
     <div className="hds-room-cell hds-seats" aria-label={room.memberCount + " of " + room.capacity + " managers"}><span>Managers</span><strong>{room.memberCount}/{room.capacity}</strong></div>
     <div className="hds-row-actions">
       {canJoin && <button type="button" className="hds-button" disabled={pending} aria-label={"Join " + room.name} onClick={() => onJoin(room.id)}>Join room</button>}
@@ -88,14 +93,15 @@ export function DailyLobbyScreen({ rooms = [], outlineColours, slate, viewer, pe
   </section>;
 }
 
-export function DailyCreateScreen({ options = [], initialDate, today, practice = false, practiceSlate, viewer, pending, onCreate, onCancel }) {
+export function DailyCreateScreen({ options = [], initialDate, today, creationDefaults, practice = false, practiceSlate, viewer, pending, onCreate, onCancel }) {
   const fieldId = useId();
-  const [name, setName] = useState("");
+  const [customName, setCustomName] = useState(null);
   const [capacity, setCapacity] = useState(null);
   const [customCapacity, setCustomCapacity] = useState(false);
   const [date, setDate] = useState(initialDate || "");
   const [startsAt, setStartsAt] = useState("");
   const [auctionFormat, setAuctionFormat] = useState("standard");
+  const name = customName ?? defaultDailyRoomName(viewer, creationDefaults?.ordinal, auctionFormat);
   const [allowSpectatorChat, setAllowSpectatorChat] = useState(false);
   const [capBonusRatePercent, setCapBonusRatePercent] = useState(0.25);
   const [confirmation, setConfirmation] = useState(null);
@@ -126,12 +132,13 @@ export function DailyCreateScreen({ options = [], initialDate, today, practice =
   const valid = available && name.trim() && validCapacity && (practice || (selectedStart && includedCount !== 0));
   const schedule = !available ? (dayStatus[slate?.status] || "Select an available game day.")
     : practice ? "Bidding starts immediately and lasts 30 minutes. Points include plays from the full day’s games."
-    : selectedStart ? "Auction opens " + auctionTimeLabel(selectedStart) + " · Rosters lock " + auctionTimeLabel(endsAt)
-      : startOptions.length ? "Only games starting at or after rosters lock are included. Games already started are excluded."
+    : selectedStart ? "Auction opens " + auctionTimeLabel(selectedStart) + " · Auction ends " + auctionTimeLabel(endsAt)
+      : startOptions.length ? "Only games starting at or after the auction ends are included. Games already started are excluded."
         : "No future auction start times remain for this game day. Choose another day.";
   function create() {
     if (!valid || pending || (!practice && Date.parse(selectedStart) <= dailyNow())) { setConfirmation(null); return; }
     const body = { name: name.trim(), capacity: count, slateDate: date, allowSpectatorChat, capBonusRatePercent, auctionFormat,
+      ...(customName === null ? { nameIsDefault: true } : {}),
       ...(practice ? { mode: "practice" } : {auctionStartsAt:selectedStart}) };
     const signature = JSON.stringify(body);
     if (intent.current?.signature !== signature) intent.current = { signature, key: crypto.randomUUID() };
@@ -149,7 +156,7 @@ export function DailyCreateScreen({ options = [], initialDate, today, practice =
     <div className="hds-create-columns">
       <form className="hds-form hds-pane" onSubmit={submit}>
         <div className="hds-form-row"><label htmlFor={fieldId + "-name"}>Room name</label>
-          <input id={fieldId + "-name"} autoFocus required maxLength={60} value={name} disabled={pending} onChange={e => setName(e.target.value)}/></div>
+          <input id={fieldId + "-name"} autoFocus required maxLength={60} value={name} disabled={pending} onChange={e => setCustomName(e.target.value)}/></div>
         <div className="hds-form-row"><label htmlFor={fieldId + "-day"}>Game day</label>
           {practice ? <output id={fieldId + "-day"}>{slate?.date ? gameDayLabel(slate) : "Unavailable"}</output> :
           <select id={fieldId + "-day"} value={slate ? date : ""} disabled={pending} aria-describedby={fieldId + "-schedule"} onChange={e => { setDate(e.target.value); setStartsAt(""); }}>
@@ -212,13 +219,13 @@ export function DailyCreateScreen({ options = [], initialDate, today, practice =
         <div className="hds-preview-meta"><p><b>Commish</b> {viewer?.displayName || "You"}</p><p><b>Managers</b> <strong>1/{validCapacity ? count : "—"}</strong></p></div>
         <p className="hds-preview-note"><strong>Chat</strong> · {allowSpectatorChat ? "Members and spectators" : "Members only"}</p>
         {available && <dl className="hds-preview-times"><div><dt>Auction opens</dt><dd>{practice ? "Immediately" : selectedStart ? auctionTimeLabel(selectedStart) : "Choose a time"}</dd></div>
-          <div><dt>Rosters lock</dt><dd>{practice ? "In 30 minutes" : endsAt ? auctionTimeLabel(endsAt) : format.minutes + " minutes after opening"}</dd></div>
+          <div><dt>Auction ends</dt><dd>{practice ? "In 30 minutes" : endsAt ? auctionTimeLabel(endsAt) : format.minutes + " minutes after opening"}</dd></div>
           {!practice && <div><dt>First included puck drop</dt><dd>{selectedStart && Array.isArray(slate.games)
             ? includedCount ? auctionTimeLabel(Math.min(...slate.games.filter(game => dailyGameSelection(game, closesAt, now).included).map(game => game.startsAtMs))) : "No games included"
             : selectedStart ? auctionTimeLabel(slate.firstGameAt) : "Choose a time"}</dd></div>}</dl>}
         {!practice && <DailyCreateGames games={slate?.games} closesAt={closesAt} now={now}/>}
         <p id={fieldId + "-schedule"} className="hds-preview-note">{schedule}</p>
-        <p className="hds-preview-note"><strong>Rising minimum</strong> · New players start at $1 in the first minute, then $1 more each minute. Each player keeps the minimum from when their auction opened. Save enough cap for later picks.</p>
+        <p className="hds-preview-note"><strong>Rising minimum</strong> · New players start at $1, then $1 more every {auctionFormat === "rapid" ? "30 seconds" : "minute"}. Each player keeps the minimum from when their auction opened. Save enough cap for later picks.</p>
         <p className="hds-preview-note"><strong>Cap savings bonus · {capBonusRatePercent > 0 ? capRateText(capBonusRatePercent) + "%/$1" : "Off"}</strong> · {capBonusRatePercent > 0
           ? `Every $1 unspent adds ${capRateText(capBonusRatePercent)}% to positive team FP. A $60 roster gets a ${capRateText(40 * capBonusRatePercent)}% boost.`
           : "Team score uses hockey FP only. Unspent cap adds no bonus."}</p>
@@ -250,7 +257,9 @@ export function DailyScoreboard({ room, viewer }) {
   const finished = room.phase === "finished";
   const winners = room.winners || [];
   const margin = standingsMargin(members, viewer?.id, finished, winners);
-  if (room.phase === "void") return <div className="hds-skin"><p className="hds-empty" role="status">This slate was cancelled. No winner was awarded.</p>
+  if (room.phase === "void") return <div className="hds-skin"><p className="hds-empty" role="status">Room voided.{" "}
+    {room.voidReason === "insufficient_participation" && <>At least two managers must each draft a player.{" "}</>}
+    No winner was awarded. This room does not count in history or the leaderboard.</p>
     <DailySlateGames games={room.games}/>
     <DailyScoreRoster member={mine} room={room} now={dailyNow()}/></div>;
   return <div className={"hds-skin hds-results" + (finished ? " hds-final" : "")}>

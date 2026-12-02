@@ -31,6 +31,7 @@ import {
 } from "./leagueUtils";
 import { Route, useLocation } from "react-router-dom";
 import { AccountHome } from "./features/accounts/AccountHome.jsx";
+import { useRememberEntryContext } from "./features/accounts/useRememberEntryContext.js";
 import { loadLazyNamedRoute } from "./shared/lazyRoute.js";
 
 function lazyNamed(loadModule, exportName) {
@@ -177,6 +178,7 @@ const DailyPage = lazyNamed(() => import("./features/daily/DailyPage.jsx"), "Dai
 
 function App() {
   const { pathname } = useLocation();
+  useRememberEntryContext();
   if (pathname === "/daily" || pathname.startsWith("/daily/")) {
     return <Suspense fallback={<p role="status">Loading Hundo Daily…</p>}>
       <ApplicationRoutes>

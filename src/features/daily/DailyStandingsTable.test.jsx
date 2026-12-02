@@ -14,9 +14,10 @@ describe('Daily contiguous standings', () => {
     render(<DailyStandingsTable room={room} viewer={{ id: 'value' }}/>);
     const table = screen.getByRole('table', { name: 'Manager rankings' });
     const headers = within(table).getAllByRole('columnheader');
-    expect(headers.slice(-3).map(cell => cell.textContent)).toEqual(['Salary', 'Cap bonus', 'Total FP']);
+    expect(headers.slice(-5).map(cell => cell.textContent)).toEqual(['PT', 'FP', 'Salary', 'Cap bonus', 'Total FP']);
     const managerRows = table.querySelectorAll('.hds-manager-row');
     expect(managerRows[0]).toHaveTextContent('Value team (you)');
+    expect(managerRows[0].querySelector('.hds-base-fp')).toHaveTextContent(/^38\.00$/);
     expect(managerRows[0].lastElementChild.textContent).toBe('41.80');
     expect(managerRows[0]).toHaveAttribute('data-accent', 'true');
     const toggle = screen.getByRole('button', { name: 'Value team (you)' });
@@ -45,10 +46,10 @@ describe('Daily contiguous standings', () => {
     render(<DailyStandingsTable room={{ ...room, members: [value, { ...full, points: 41.8 }], winners: [{ id: 'value' }, { id: 'full' }] }} detailed={false} ariaLabel="Past room standings"/>);
     const table = screen.getByRole('table', { name: 'Past room standings' });
     expect(table).toHaveClass('hds-standings-compact');
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(6);
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
     expect([...table.querySelectorAll('.hds-manager-row')].map(row => row.firstElementChild.textContent)).toEqual(['1', '1']);
     fireEvent.click(screen.getByRole('button', { name: 'Value team' }));
-    expect(within(table).getByRole('row', { name: /Zero Skater/ }).children).toHaveLength(6);
+    expect(within(table).getByRole('row', { name: /Zero Skater/ }).children).toHaveLength(7);
     expect(screen.queryByRole('columnheader', { name: 'EVG' })).not.toBeInTheDocument();
   });
 
@@ -59,6 +60,7 @@ describe('Daily contiguous standings', () => {
     const row = table.querySelector('.hds-manager-row');
     expect(row.lastElementChild.textContent).toBe('7.50');
     expect(row.querySelector('.hds-cap-bonus').textContent).toBe('—');
+    expect(row.querySelector('.hds-base-fp').textContent).toBe('—');
     expect(row.querySelector('.hds-salary-bonus')).toBeNull();
     expect(within(row).getByRole('img', { name: 'Stats unavailable' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Legacy manager' }));

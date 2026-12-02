@@ -48,7 +48,7 @@ const startRange = (options, stepMinutes) => options.length
   ? { first: options[0], last: options.at(-1), stepMinutes } : null;
 function lobbyData(compactStarts) {
   const { date, firstGameAt, auctionStartsAt } = slateOptions[0];
-  return { rooms: fixture.rooms, slate: { date, firstGameAt, auctionStartsAt },
+  return { rooms: fixture.rooms, creationDefaults: { date: today, ordinal: fixture.rooms.length + 1 }, slate: { date, firstGameAt, auctionStartsAt },
     slateOptions: compactStarts ? slateOptions.map(({ auctionStartOptions, rapidAuctionStartOptions, ...slate }) => ({ ...slate,
       auctionStartRange: startRange(auctionStartOptions, 15), rapidAuctionStartRange: startRange(rapidAuctionStartOptions, 5) })) : slateOptions,
     practiceSlate: { date, firstGameAt, status: 'available' } };
@@ -66,13 +66,14 @@ function createSyntheticRoom(body, idempotencyKey) {
     if (prior.signature !== signature) return unexpected('Synthetic idempotency key reused with different input.');
     return prior.room;
   }
-  const allowed = ['name', 'capacity', 'slateDate', 'auctionStartsAt', 'allowSpectatorChat', 'auctionFormat', 'capBonusRatePercent', 'mode'];
+  const allowed = ['name', 'nameIsDefault', 'capacity', 'slateDate', 'auctionStartsAt', 'allowSpectatorChat', 'auctionFormat', 'capBonusRatePercent', 'mode'];
   const slate = slateOptions.find(option => option.date === body?.slateDate);
   const practice = body?.mode === 'practice';
   const format = body?.auctionFormat;
   const rate = body?.capBonusRatePercent;
   if (!body || Object.keys(body).some(key => !allowed.includes(key)) || !slate ||
     typeof body.name !== 'string' || !body.name.trim() || body.name.length > 60 ||
+    body.nameIsDefault !== undefined && typeof body.nameIsDefault !== 'boolean' ||
     !Number.isSafeInteger(body.capacity) || body.capacity < 1 || typeof body.allowSpectatorChat !== 'boolean' ||
     !['standard', 'rapid'].includes(format) || practice && format !== 'standard' || body.mode !== undefined && !practice ||
     !Number.isFinite(rate) || rate < 0 || rate > 0.5 || Math.abs(rate * 20 - Math.round(rate * 20)) > 1e-9) {

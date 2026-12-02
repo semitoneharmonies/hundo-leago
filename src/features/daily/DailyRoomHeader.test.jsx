@@ -36,7 +36,8 @@ describe("compact waiting and auction room header", () => {
     expect(within(header).getByRole("heading", { name: "Sunday ice" })).toBeVisible();
     expect(header).toHaveTextContent("Commish Host");
     expect(header).toHaveTextContent("2/8 managers");
-    expect(header).toHaveTextContent(phase === "waiting" ? "Opens in" : "Locks in");
+    expect(header).toHaveTextContent(phase === "waiting" ? "Opens in" : "Ends in");
+    expect(header).toHaveTextContent("Cap savings bonus 0.25%per $1 saved");
     const schedule = within(header).getByRole("group", { name: "Auction schedule" });
     expect(schedule).toHaveTextContent("Auction: Sunday - 11:30am PT");
     expect(schedule).toHaveTextContent("Puck Drop: Sunday - 12:00pm PT");
@@ -60,7 +61,7 @@ describe("compact waiting and auction room header", () => {
     const schedule = screen.getByRole("group", { name: "Auction schedule" });
     expect(schedule).toHaveTextContent("Auction: Sunday - 11:45pm PT");
     expect(schedule).toHaveTextContent("Puck Drop: Sunday - 12:00pm PT");
-    expect(screen.getByText("Practice roster lock")).toBeVisible();
+    expect(screen.getByText("Practice auction ends")).toBeVisible();
     expect(screen.getByText(/Practice scoring includes stats from the full day/)).toBeVisible();
   });
 

@@ -1,5 +1,5 @@
 import { SCORING_CATEGORIES } from "../../shared/scoringCategories.js";
-import { bonusPercentText, bonusPointsText, collectionLabels, collectionStatus, salaryText, scoreText, statText } from "./dailyScorePresentation.js";
+import { bonusPercentText, collectionLabels, collectionStatus, salaryText, scoreText, statText } from "./dailyScorePresentation.js";
 import { DailyPlayerName } from "./DailyPlayerName.jsx";
 import "./DailyStandings.css";
 
@@ -35,11 +35,12 @@ function RosterPlayer({ player }) {
 
 export function StandingsRosterRows({ member, detailed = true, room, now }) {
   return rosterSlots(member.roster).map((player, index) => <tr key={slotNames[index]} className="hds-player-row">
-    <td className="hds-roster-slot">{slotNames[index]}</td>
-    <td className="hds-status-column">{player ? <StatsCollection row={player} room={room} now={now}/> : "—"}</td>
+    <td className="hds-roster-slot" data-label="Slot">{slotNames[index]}</td>
+    <td className="hds-status-column" data-label="Stats">{player ? <StatsCollection row={player} room={room} now={now}/> : "—"}</td>
     <th scope="row" className="hds-roster-player"><RosterPlayer player={player}/></th>
-    {detailed && SCORING_CATEGORIES.map(({ key }) => <td key={key}>{player ? statText(player, key) : "—"}</td>)}
-    <td>{salaryText(player?.price)}</td><td>—</td><td className="hds-fp">{player ? scoreText(player.points) : "—"}</td>
+    {detailed && SCORING_CATEGORIES.map(({ key, abbreviation }) => <td key={key} data-label={abbreviation}>{player ? statText(player, key) : "—"}</td>)}
+    <td className="hds-base-fp" data-label="FP">{player ? scoreText(player.points) : "—"}</td>
+    <td data-label="Salary">{salaryText(player?.price)}</td><td data-label="Cap bonus">—</td><td className="hds-fp" data-label="Total FP">{player ? scoreText(player.points) : "—"}</td>
   </tr>);
 }
 
@@ -49,7 +50,7 @@ export function ScoreRosterTable({ member, detailed = false, capBonusRatePercent
     <caption className="hds-visually-hidden">{detailed ? "Roster for " + member.name : "Your roster slots"}</caption>
     <thead><tr><th scope="col">Slot</th><th scope="col">Player</th>
       {detailed && SCORING_CATEGORIES.map(({ key, abbreviation, label }) => <th key={key} scope="col" title={label}>{abbreviation}</th>)}
-      <th scope="col" title="Stats collection">Stats</th><th scope="col">Salary</th>{capBonus && <th scope="col">Cap bonus</th>}<th scope="col" title="Fantasy points">FP</th>
+      <th scope="col" title="Stats collection">Stats</th><th scope="col">Salary</th><th scope="col" title="Fantasy points">FP</th>
     </tr></thead>
     <tbody>{rosterSlots(member.roster).map((player, index) => <tr key={slotNames[index]}>
       <th scope="row">{slotNames[index]}</th>
@@ -57,12 +58,10 @@ export function ScoreRosterTable({ member, detailed = false, capBonusRatePercent
       {detailed && SCORING_CATEGORIES.map(({ key }) => <td key={key}>{player ? statText(player, key) : "—"}</td>)}
       <td>{player ? <StatsCollection row={player} room={room} now={now}/> : "—"}</td>
       <td>{salaryText(player?.price)}</td>
-      {capBonus && <td>—</td>}
       <td className="hds-fp">{player ? scoreText(player.points) : "—"}</td>
     </tr>)}</tbody>
     <tfoot><tr><th scope="row" colSpan={detailed ? SCORING_CATEGORIES.length + 3 : 3}>Team total</th>
       <td className="hds-salary-total">{salaryText(member.spent)}{capBonus && <small className="hds-salary-bonus">{bonusPercentText(member.capBonusPercent)}</small>}</td>
-      {capBonus && <td className="hds-cap-bonus">{bonusPointsText(member.capBonusPoints)}</td>}
       <td className={detailed ? "hds-fp" : "hds-team-total"}>{scoreText(member.points)} {detailed ? "FP" : <small>FP</small>}</td></tr></tfoot>
   </table>;
 }

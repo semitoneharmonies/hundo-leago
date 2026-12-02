@@ -45,16 +45,16 @@ export function DailyPushSettings({ session }) {
     finally { setBusy(false); }
   }
   function toggle(key, checked) {
-    setMessage(''); save.mutate({ ...settings.data.preferences, [key]: checked });
+    setMessage(''); save.mutate({ ...settings.data.preferences, enabled: settings.data.preferences.enabled === true, [key]: checked });
   }
   return <section className="hd-notification-settings" aria-labelledby="daily-push-heading">
     <h2 id="daily-push-heading"><Bell size={18} aria-hidden="true"/>Daily push alerts</h2>
-    <p>New room alerts are included when app notifications are enabled. You can turn them off here. Your Daily inbox keeps every update.</p>
+    <p>Choose Daily alerts independently from Leago. Turning Daily off keeps your alert-type choices. Your Daily inbox keeps every update.</p>
     {settings.isPending && <p role="status">Loading preferences…</p>}
     {settings.isError && <p role="alert">Could not load Daily preferences. <button className="hd-action" onClick={() => settings.refetch()}>Retry</button></p>}
     {settings.data && <fieldset disabled={save.isPending || busy}>
       <legend className="sr-only">Daily push preferences</legend>
-      <label className="hd-push-master"><input type="checkbox" checked={settings.data.preferences.enabled} onChange={event => toggle('enabled', event.target.checked)}/>Daily push alerts on</label>
+      <label className="hd-push-master"><input type="checkbox" checked={settings.data.preferences.enabled === true} onChange={event => toggle('enabled', event.target.checked)}/>Daily push alerts on</label>
       {dailyAlertOptions.map(([key, label]) => <label key={key}><input type="checkbox" checked={settings.data.preferences[key] === true} onChange={event => toggle(key, event.target.checked)}/>{label}</label>)}
     </fieldset>}
     {save.isError && <p role="alert">Could not save preferences. Your previous settings are still active.</p>}
@@ -64,7 +64,7 @@ export function DailyPushSettings({ session }) {
       : !supported || (apple && !isInstalled()) ? <p>Open Hundo from your home screen to enable push alerts. On iPhone, add it to your Home Screen first.</p>
         : <button className="hd-action hd-primary" disabled={busy} onClick={enableDevice}>{busy ? 'Enabling…' : deviceEnabled ? 'Refresh this device' : 'Enable on this device'}</button>)}
     {message && <p role="status">{message}</p>}
-    <small>Daily preferences are separate from Leago. Device permission is shared; your phone’s quiet hours still apply. Re-enable this device after signing in again.</small>
+    <small>Device permission is shared. Enabling this device does not turn on Daily or Leago; choose each separately. Your phone’s quiet hours still apply. Re-enable this device after signing in again.</small>
   </section>;
 }
 

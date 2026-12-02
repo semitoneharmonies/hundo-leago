@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { EntryDestination } from "./EntryDestination.jsx";
 
 import { routePaths } from "../../app/routePaths.js";
 import { MiniGamesLinks } from "../../components/MiniGamesLinks.jsx";
@@ -373,8 +374,9 @@ function RecoveryRequest({ httpClient }) {
 export function AccountHome() {
   const session = useSession();
   const returnTo = useLocation().state?.dailyReturnTo;
-  const destination = typeof returnTo === "string" && /^\/daily(?:\/(?:create|practice|rooms\/[a-zA-Z0-9_-]+))?$/.test(returnTo)
-    ? returnTo : routePaths.leagues;
+  const explicitDestination = typeof returnTo === "string" && /^\/daily(?:\/(?:create|practice|rooms\/[a-zA-Z0-9_-]+))?$/.test(returnTo)
+    ? returnTo : null;
+  const destination = explicitDestination ?? routePaths.home;
   const consumeStagingResetReceipt = session.consumeStagingResetReceipt;
   const [stagingResetReceipt] = useState(() =>
     session.appEnv === "staging" &&
@@ -410,7 +412,7 @@ export function AccountHome() {
   }
 
   if (session.status === "authenticated") {
-    return <Navigate to={destination} replace />;
+    return <EntryDestination explicitDestination={explicitDestination} />;
   }
 
   return (

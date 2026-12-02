@@ -49,6 +49,30 @@ describe('rising Daily bidding minimum', () => {
     expect(playerMinimum(room, { ...openPlayer, minimumBid: undefined }, start + 900_000)).toBe(1);
   });
 
+  it('raises Rapid minimums every 30 seconds while preserving existing player minimums', () => {
+    const room = roomFixture({ auctionFormat: 'rapid', auctionEndsAt: iso(600), nominationMinimumIntervalMs: 30_000, nominationMinimumIncreasesAt: iso(30) });
+    expect(nominationMinimum(room, start + 29_999)).toBe(1);
+    expect(nominationMinimum(room, start + 30_000)).toBe(2);
+    expect(nominationMinimum(room, start + 60_000)).toBe(3);
+    expect(nominationMinimum(room, start + 95_000)).toBe(4);
+    expect(nominationMinimum({ ...room, nominationMinimum: 4, nominationMinimumIncreasesAt: iso(120) }, start + 120_000)).toBe(5);
+    expect(nominationMinimum(room, start + 600_000)).toBe(20);
+    expect(playerMinimum(room, openPlayer, start + 95_000)).toBe(1);
+  });
+
+  it('updates the visible Rapid minimum and open bid input at 30 seconds without bidding', () => {
+    vi.useFakeTimers();
+    dailyNow.mockReturnValue(start + 29_000);
+    const command = commandFixture();
+    render(<AuctionBoard room={roomFixture({ auctionFormat: 'rapid', nominationMinimumIntervalMs: 30_000, nominationMinimumIncreasesAt: iso(30) })} {...props(command)}/>);
+    fireEvent.click(screen.getByRole('button', { name: 'Bid on Pool Skater' }));
+    dailyNow.mockReturnValue(start + 30_000);
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByLabelText('New player minimum $2')).toHaveTextContent('Min $2');
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('min', '2');
+    expect(command.mutate).not.toHaveBeenCalled();
+  });
+
   it('updates an open blank bid dialog across a minute without filling or submitting it', () => {
     vi.useFakeTimers();
     const command = commandFixture();
@@ -155,8 +179,9 @@ describe('rising Daily bidding minimum', () => {
     fireEvent.click(screen.getByRole('button', { name: 'What is Hundo Daily?' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByText('How the auction works'));
-    expect(dialog).toHaveTextContent('someone can still bid $2 on him in the third minute');
+    expect(dialog).toHaveTextContent('Rapid raises it by $1 every 30 seconds');
+    expect(dialog).toHaveTextContent('A player keeps the minimum from when their own auction opened');
     expect(dialog).toHaveTextContent('Daily reserves only $1 for each other empty spot');
-    expect(dialog).toHaveTextContent('Existing rooms keep their original bidding rules');
+    expect(dialog).toHaveTextContent('Player timers cannot extend the room deadline');
   });
 });

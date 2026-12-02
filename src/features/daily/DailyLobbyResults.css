@@ -48,5 +48,15 @@
   .hd-history-table > thead > tr > th:nth-child(2) { width:29%; }
   .hd-history-toggle { gap:4px; }
   .hd-history-row time { font-size:.68rem; }
+  .hd-leaderboard-table { min-width:0; table-layout:fixed; }
+  .hd-leaderboard-table > thead > tr > th:first-child { width:30%; padding-left:8px; }
+  .hd-leaderboard-table > thead > tr > th:nth-child(2) { width:14%; }
+  .hd-leaderboard-table > thead > tr > th:nth-child(3) { width:17%; }
+  .hd-leaderboard-table > thead > tr > th:nth-child(4) { width:17%; }
+  .hd-leaderboard-table > thead > tr > th:nth-child(5) { width:22%; }
+  .hd-leaderboard-table > thead > tr > th,.hd-leaderboard-table > tbody > tr > :is(th,td) { padding:10px 4px; font-size:.68rem; }
+  .hd-leaderboard-table > tbody > tr > th { padding-left:8px; }
+  .hd-site .hd-leaderboard-table th button { white-space:normal; font-size:.64rem; gap:2px; }
+  .hd-leaderboard-table th button svg { flex:none; width:9px; height:9px; }
 }
 @media(prefers-reduced-motion:reduce) { .hd-history-toggle > svg { transition:none; } }

@@ -10,6 +10,7 @@ import { DailyChat } from "./DailyChat.jsx";
 import { useDailyOpeningRefresh } from "./useDailyOpeningRefresh.js";
 import { DailySlateGames } from "./DailySlateGames.jsx";
 import { DailyAuctionOpeningBanner } from "./DailyAuctionOpeningBanner.jsx";
+import { capRateText } from "./dailyRoomOptions.js";
 
 function RoomClock({ room }) {
   const waiting = room.phase === "waiting";
@@ -24,7 +25,7 @@ function RoomClock({ room }) {
   const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, "0");
   const remaining = [hours || null, minutes, String(seconds % 60).padStart(2, "0")].filter(value => value !== null).join(":");
   return <span className="hd-room-clock" title={formatDay(end) + " · " + formatTime(end)}>
-    {waiting ? "Opens in " : "Locks in "}<time dateTime={end}>{remaining}</time>
+    {waiting ? "Opens in " : "Ends in "}<time dateTime={end}>{remaining}</time>
   </span>;
 }
 
@@ -74,12 +75,13 @@ export function DailyRoom({ session, roomId, primary = false, outlineColour }) {
   const canJoin = !room.joined && room.memberCount < room.capacity && bidding;
   const commish = room.commissionerName || room.members.find(member => member.id === room.commissionerId)?.name;
   const Heading = primary ? "h1" : "h2";
-  return <article className="hd-room-box" data-room-outline={outlineColour} aria-labelledby={"hd-room-" + room.id}>
+  return <article className="hd-room-box" data-room-outline={room.outlineColour || outlineColour} aria-labelledby={"hd-room-" + room.id}>
     {(room.joined || room.allowSpectatorChat) && <DailyChat session={session} room={room}/>}
     <header className="hd-room-bar">
       <Heading id={"hd-room-" + room.id}>{room.name}</Heading>
       <span>Commish <b>{commish ?? "—"}</b></span>
       <span>{room.memberCount}/{room.capacity} managers</span>
+      {bidding && <span className="hd-room-cap-rate">Cap savings bonus <b>{capRateText(room.capBonusRatePercent ?? 0)}%</b><small>per $1 saved</small></span>}
       {bidding ? <RoomClock room={room} /> : <strong className="hd-room-status">{phaseLabels[room.phase]}</strong>}
       {bidding && <div className="hd-room-schedule" role="group" aria-label="Auction schedule">
         <span><b>Auction:</b> <time dateTime={room.auctionStartsAt}>{formatRoomTime(room.auctionStartsAt)}</time></span>
@@ -100,7 +102,7 @@ export function DailyRoom({ session, roomId, primary = false, outlineColour }) {
         <summary>Participants · {room.memberCount}</summary>
         <ul>{room.members.map(member => <li key={member.id}>{member.name}{member.id === session.user.id && " (you)"}</li>)}</ul>
       </details>
-      {room.mode === "practice" && <p className="hd-note hd-room-footnote"><strong>Practice roster lock</strong> {formatTime(room.auctionEndsAt ?? room.firstGameAt)}.
+      {room.mode === "practice" && <p className="hd-note hd-room-footnote"><strong>Practice auction ends</strong> {formatTime(room.auctionEndsAt ?? room.firstGameAt)}.
         {" "}Practice scoring includes stats from the full day’s games, including plays before this room opened.</p>}
     </> : <DailyScoreboard room={room} viewer={session.user} />}
     {room.canClose && <section className="hd-controls" aria-label="Room administration">

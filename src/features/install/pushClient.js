@@ -33,5 +33,5 @@ export async function enablePushNotifications(client, publicKey, isCurrent = () 
     authenticated: true, dataKind: "object", method: "POST", body: { subscription: subscription.toJSON() },
   });
   assertCurrent();
-  return { enabled: true, message: "Notifications enabled on this device." };
+  return { enabled: true, message: "This device is ready. Leago and Daily use your separate alert choices." };
 }

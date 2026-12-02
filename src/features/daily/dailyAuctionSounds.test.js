@@ -6,9 +6,10 @@ function harness(saved, options = {}) {
   if (options.auctioneer != null) storage.set("hundo-daily-auctioneer:me", options.auctioneer);
   const doc = new EventTarget(); doc.visibilityState = "visible";
   const param = () => ({ value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn() });
-  class AudioContext {
-    constructor() { this.state = "suspended"; this.currentTime = 1; this.destination = {}; this.oscillators = []; this.sources = []; this.gains = []; contexts.push(this); }
-    resume() { this.state = "running"; return Promise.resolve(); }
+  class AudioContext extends EventTarget {
+    constructor() { super(); this.state = "suspended"; this.currentTime = 1; this.destination = {}; this.oscillators = []; this.sources = []; this.gains = []; contexts.push(this); }
+    resume() { this.state = "running"; this.dispatchEvent(new Event("statechange")); return Promise.resolve(); }
+    suspend() { this.state = "suspended"; this.dispatchEvent(new Event("statechange")); return Promise.resolve(); }
     close() { this.state = "closed"; return Promise.resolve(); }
     createGain() { const node = { gain: param(), connect: vi.fn(), disconnect: vi.fn() }; this.gains.push(node); return node; }
     createOscillator() { const node = { frequency: param(), connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() }; this.oscillators.push(node); return node; }
@@ -27,6 +28,57 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe("quiet, user-controlled Daily sounds", () => {
+  it("schedules all five pre-start tones on the audio clock and retains them when the tab is hidden", async () => {
+    const { audio, contexts, doc } = harness();
+    const waiting = { ...room(), phase: "waiting", auctionStartsAt: new Date(Date.now() + 60_000).toISOString() };
+    audio.observe(waiting, "me");
+    const disconnect = audio.connect();
+    await audio.unlock();
+    const tones = contexts[0].oscillators;
+    expect(tones).toHaveLength(5);
+    expect(tones.map(tone => tone.start.mock.calls[0][0])).toEqual([56, 57, 58, 59, 60]);
+    doc.visibilityState = "hidden"; doc.dispatchEvent(new Event("visibilitychange"));
+    // Only their originally scheduled natural ends exist; hiding did not stop them.
+    expect(tones.every(tone => tone.stop.mock.calls.length === 1)).toBe(true);
+    audio.observe(waiting, "me");
+    audio.observe({ ...waiting, id: "same-start" }, "me");
+    expect(tones).toHaveLength(5); // Coalesce rooms with the same start.
+    audio.forget("r");
+    expect(tones.every(tone => tone.stop.mock.calls.length === 1)).toBe(true);
+    audio.forget("same-start");
+    expect(tones.every(tone => tone.stop.mock.calls.length === 2)).toBe(true);
+    disconnect();
+  });
+  it("cancels future countdowns on mute or void and only schedules unmissed seconds after enabling", async () => {
+    const { audio, contexts } = harness();
+    const waiting = { ...room(), phase: "waiting", auctionStartsAt: new Date(Date.now() + 6000).toISOString() };
+    audio.observe(waiting, "me"); await audio.unlock();
+    const first = [...contexts[0].oscillators];
+    audio.setEnabled(false);
+    expect(first.every(tone => tone.stop.mock.calls.length === 2)).toBe(true);
+    await vi.advanceTimersByTimeAsync(3500);
+    audio.setEnabled(true); await Promise.resolve();
+    expect(contexts[0].oscillators).toHaveLength(7); // Only -2 and -1 remain.
+    const remaining = contexts[0].oscillators.slice(5);
+    audio.observe({ ...waiting, phase: "void" }, "me");
+    expect(remaining.every(tone => tone.stop.mock.calls.length === 2)).toBe(true);
+    audio.observe(waiting, "me"); // Delayed pre-cancellation response.
+    expect(contexts[0].oscillators).toHaveLength(7);
+  });
+  it("cancels suspended audio and schedules only future seconds when the context resumes", async () => {
+    const { audio, contexts } = harness();
+    audio.observe({ ...room(), phase: "waiting", auctionStartsAt: new Date(Date.now() + 6000).toISOString() }, "me");
+    await audio.unlock();
+    const context = contexts[0], first = [...context.oscillators];
+    await context.suspend();
+    expect(audio.getSnapshot().audioReady).toBe(false);
+    expect(first.every(tone => tone.stop.mock.calls.length === 2)).toBe(true);
+    await vi.advanceTimersByTimeAsync(3500);
+    await context.resume();
+    expect(audio.getSnapshot().audioReady).toBe(true);
+    expect(context.oscillators).toHaveLength(7);
+    expect(context.oscillators.slice(5).map(tone => tone.start.mock.calls[0][0])).toEqual([1.5, 2.5]);
+  });
   it("keeps auction result cues ahead of chat when the simultaneous batch is full", async () => {
     const { audio, contexts } = harness();
     audio.observe(room([{ id: "won", ownBid: 1 }, { id: "lost", ownBid: 1 }]), "me");
@@ -120,7 +172,7 @@ describe("quiet, user-controlled Daily sounds", () => {
   });
   it("defaults on without creating audio until unlocked and never replays old events", async () => {
     const { audio, contexts } = harness();
-    expect(audio.getSnapshot()).toEqual({ enabled: true, auctioneerEnabled: true, auctioneerStatus: "idle", available: true });
+    expect(audio.getSnapshot()).toEqual({ enabled: true, audioReady: false, auctioneerEnabled: true, auctioneerStatus: "idle", available: true });
     audio.observe(room(), "me"); audio.observe(room([{id:"already-seen"}]), "me");
     await vi.advanceTimersByTimeAsync(100); expect(contexts).toHaveLength(0);
     await audio.unlock(); await vi.advanceTimersByTimeAsync(100);
