@@ -23,26 +23,33 @@ function harness(saved, options = {}) {
   return { audio, browser, doc, contexts, storage };
 }
 const room = (auctions = []) => ({ id: "r", joined: true, phase: "auction", auctions, members: [], auctionEndsAt: new Date(Date.now()+100_000).toISOString() });
+const countdownBeepStarts = tones => [...new Set(tones
+  .filter(tone => tone.frequency.setValueAtTime.mock.calls[0][0] >= 1000)
+  .map(tone => tone.start.mock.calls[0][0]))];
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-describe("quiet, user-controlled Daily sounds", () => {
-  it("schedules all five pre-start tones on the audio clock and retains them when the tab is hidden", async () => {
+describe("user-controlled Daily sounds", () => {
+  it("schedules five layered pre-start cues on the audio clock and retains every layer when hidden", async () => {
     const { audio, contexts, doc } = harness();
     const waiting = { ...room(), phase: "waiting", auctionStartsAt: new Date(Date.now() + 60_000).toISOString() };
     audio.observe(waiting, "me");
     const disconnect = audio.connect();
     await audio.unlock();
     const tones = contexts[0].oscillators;
-    expect(tones).toHaveLength(5);
-    expect(tones.map(tone => tone.start.mock.calls[0][0])).toEqual([56, 57, 58, 59, 60]);
+    expect(tones).toHaveLength(20);
+    expect(countdownBeepStarts(tones)).toEqual([56, 57, 58, 59, 60]);
+    const heartbeats = tones.filter(tone => tone.frequency.setValueAtTime.mock.calls[0][0] < 200);
+    expect(heartbeats).toHaveLength(10);
+    expect(heartbeats.slice(0, 2).map(tone => tone.start.mock.calls[0][0])).toEqual([56.06, 56.28]);
+    expect(heartbeats.every(tone => tone.frequency.exponentialRampToValueAtTime.mock.calls.length === 1)).toBe(true);
     doc.visibilityState = "hidden"; doc.dispatchEvent(new Event("visibilitychange"));
     // Only their originally scheduled natural ends exist; hiding did not stop them.
     expect(tones.every(tone => tone.stop.mock.calls.length === 1)).toBe(true);
     audio.observe(waiting, "me");
     audio.observe({ ...waiting, id: "same-start" }, "me");
-    expect(tones).toHaveLength(5); // Coalesce rooms with the same start.
+    expect(tones).toHaveLength(20); // Coalesce rooms with the same start.
     audio.forget("r");
     expect(tones.every(tone => tone.stop.mock.calls.length === 1)).toBe(true);
     audio.forget("same-start");
@@ -58,12 +65,12 @@ describe("quiet, user-controlled Daily sounds", () => {
     expect(first.every(tone => tone.stop.mock.calls.length === 2)).toBe(true);
     await vi.advanceTimersByTimeAsync(3500);
     audio.setEnabled(true); await Promise.resolve();
-    expect(contexts[0].oscillators).toHaveLength(7); // Only -2 and -1 remain.
-    const remaining = contexts[0].oscillators.slice(5);
+    expect(contexts[0].oscillators).toHaveLength(28); // Only -2 and -1 remain, with all four layers.
+    const remaining = contexts[0].oscillators.slice(20);
     audio.observe({ ...waiting, phase: "void" }, "me");
     expect(remaining.every(tone => tone.stop.mock.calls.length === 2)).toBe(true);
     audio.observe(waiting, "me"); // Delayed pre-cancellation response.
-    expect(contexts[0].oscillators).toHaveLength(7);
+    expect(contexts[0].oscillators).toHaveLength(28);
   });
   it("cancels suspended audio and schedules only future seconds when the context resumes", async () => {
     const { audio, contexts } = harness();
@@ -76,8 +83,8 @@ describe("quiet, user-controlled Daily sounds", () => {
     await vi.advanceTimersByTimeAsync(3500);
     await context.resume();
     expect(audio.getSnapshot().audioReady).toBe(true);
-    expect(context.oscillators).toHaveLength(7);
-    expect(context.oscillators.slice(5).map(tone => tone.start.mock.calls[0][0])).toEqual([1.5, 2.5]);
+    expect(context.oscillators).toHaveLength(28);
+    expect(countdownBeepStarts(context.oscillators.slice(20))).toEqual([1.5, 2.5]);
   });
   it("keeps auction result cues ahead of chat when the simultaneous batch is full", async () => {
     const { audio, contexts } = harness();
@@ -153,11 +160,11 @@ describe("quiet, user-controlled Daily sounds", () => {
     const disconnect = audio.connect();
     await vi.advanceTimersByTimeAsync(6100);
     expect(contexts).toHaveLength(1);
-    expect(contexts[0].oscillators).toHaveLength(5);
-    expect(contexts[0].oscillators.every(node => node.frequency.setValueAtTime.mock.calls[0][0] === 620)).toBe(true);
+    expect(contexts[0].oscillators).toHaveLength(20);
+    expect(countdownBeepStarts(contexts[0].oscillators)).toEqual([2, 3, 4, 5, 6]);
     audio.observe(room(), "me");
     await vi.advanceTimersByTimeAsync(100);
-    expect(contexts[0].oscillators).toHaveLength(7);
+    expect(contexts[0].oscillators).toHaveLength(22);
     disconnect();
   });
   it("does not bypass saved mute or start audio before browser activation", async () => {

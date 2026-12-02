@@ -58,7 +58,7 @@ startButton.addEventListener('click', async () => {
   recorder.start();
   visibility.push({ state: document.visibilityState, elapsedMs: elapsed() });
   finishButton.disabled = false;
-  report.textContent = 'Recording. Switch to another tab now; return after the five countdown tones.';
+  report.textContent = 'Recording. Switch to another tab now; return after five bright beeps with a double heartbeat.';
 });
 
 finishButton.addEventListener('click', async () => {
@@ -69,10 +69,13 @@ finishButton.addEventListener('click', async () => {
   const decoded = await context.decodeAudioData(await blob.arrayBuffer());
   const samples = decoded.getChannelData(0), sampleRate = decoded.sampleRate;
   const windowSize = Math.round(sampleRate * .02), pulses = [];
-  let lastLoud = -Infinity;
+  let lastLoud = -Infinity, peakAmplitude = 0;
   for (let offset = 0; offset < samples.length; offset += windowSize) {
     let energy = 0;
-    for (let index = offset; index < Math.min(offset + windowSize, samples.length); index++) energy += samples[index] ** 2;
+    for (let index = offset; index < Math.min(offset + windowSize, samples.length); index++) {
+      energy += samples[index] ** 2;
+      peakAmplitude = Math.max(peakAmplitude, Math.abs(samples[index]));
+    }
     const rms = Math.sqrt(energy / windowSize), seconds = offset / sampleRate;
     if (rms > .002) {
       if (seconds - lastLoud > .3) pulses.push({ seconds: Number(seconds.toFixed(2)), peakRms: Number(rms.toFixed(5)) });
@@ -82,10 +85,16 @@ finishButton.addEventListener('click', async () => {
   }
   const hiddenAt = visibility.find(event => event.state === 'hidden')?.elapsedMs;
   const shownAt = visibility.find(event => event.state === 'visible' && hiddenAt != null && event.elapsedMs > hiddenAt)?.elapsedMs;
+  // Count each layered beep/heartbeat as one cue, independently of voice count.
+  let previousTone = -Infinity, countdownCuesScheduled = 0;
+  for (const tone of [...tones].sort((a, b) => a.atAudioSeconds - b.atAudioSeconds)) {
+    if (tone.atAudioSeconds - previousTone > .55) countdownCuesScheduled++;
+    previousTone = tone.atAudioSeconds;
+  }
   const result = { nativeAudio: true, actualCapturedBytes: blob.size, audioDurationSeconds: decoded.duration,
-    visibility, tonesScheduled: tones.length, pulses,
+    visibility, tonesScheduled: tones.length, countdownCuesScheduled, pulses, peakAmplitude,
     countdownCoveredByHiddenTab: hiddenAt < 3000 && shownAt > 8000,
-    passed: tones.length === 5 && pulses.length === 5 && hiddenAt < 3000 && shownAt > 8000 };
+    passed: countdownCuesScheduled === 5 && pulses.length === 5 && peakAmplitude < .95 && hiddenAt < 3000 && shownAt > 8000 };
   report.textContent = JSON.stringify(result, null, 2);
   disconnect();
 });

@@ -6,15 +6,20 @@ const preferenceKey = userId => `hundo-daily-sound:${userId}`;
 const auctioneerPreferenceKey = userId => `hundo-daily-auctioneer:${userId}`;
 const priority = ["end", "start", "win", "denied", "confirmed", "chat", "closing", "countdown", "slot"];
 
-// Short sine/triangle tones with gentle attack/release envelopes, no samples,
-// sharp clicks, square waves or continuous loops.
+// Original synthesized sine/triangle cues with click-free envelopes. The opening
+// countdown gets a brighter beep and a stronger two-part heartbeat; other FX stay soft.
 const cues = {
   chat: [[659, 0, .075, .25], [880, .045, .11, .22]],
   slot: [[490, 0, .10, .35], [620, .055, .09, .22]],
   confirmed: [[490, 0, .09, .32], [740, .08, .16, .38]],
   win: [[880, 0, .45, .45], [1320, .012, .30, .13]],
   denied: [[392, 0, .12, .27], [330, .11, .18, .25]],
-  countdown: [[620, 0, .09, .28]],
+  countdown: [
+    [1440, 0, .18, 1.9, "triangle", null, .006],
+    [2160, 0, .12, .5, "sine", null, .006],
+    [156, .06, .20, 2.6, "triangle", 68, .008],
+    [128, .28, .22, 2.1, "triangle", 56, .008],
+  ],
   closing: [[620, 0, .09, .28], [78, .14, .09, .36], [68, .31, .12, .27]],
   start: [[220, 0, .55, .38, "triangle"], [330, 0, .55, .13]],
   end: [[196, 0, .65, .38, "triangle"], [294, 0, .65, .13]],
@@ -54,14 +59,15 @@ export function createDailyAudio({ userId, now, browser = globalThis.window, doc
     for (const voice of voices) if (!keepOpenings || !voice.opening) stopVoice(voice);
     if (!keepOpenings) openingSchedules.clear();
   }
-  function tone([frequency, offset, duration, volume, type = "sine"], at, opening = false) {
+  function tone([frequency, offset, duration, volume, type = "sine", endFrequency, attack = .035], at, opening = false) {
     const oscillator = context.createOscillator(), gain = context.createGain();
     const voice = { oscillator, gain, opening };
     const start = at + offset;
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, start);
+    if (endFrequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
     gain.gain.setValueAtTime(.0001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(.035, duration / 4));
+    gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(attack, duration / 4));
     gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
     oscillator.connect(gain); gain.connect(master); voices.add(voice);
     oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); voices.delete(voice); };
