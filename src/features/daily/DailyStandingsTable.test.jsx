@@ -27,8 +27,19 @@ describe('Daily contiguous standings', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(roster).toBeVisible();
     expect(within(roster).getAllByRole('row')).toHaveLength(7);
-    for (const row of within(roster).getAllByRole('row')) expect(row.children).toHaveLength(headers.length);
-    expect(within(roster).getByRole('row', { name: /F1 Stats collected Zero Skater/ })).toHaveTextContent('$60—0.00');
+    for (const row of within(roster).getAllByRole('row')) expect(row.querySelectorAll(':scope > :not(.hds-mobile-stat-strip)')).toHaveLength(headers.length);
+    const playerRow = within(roster).getByRole('row', { name: /F1 Stats collected Zero Skater/ });
+    expect(playerRow.querySelector('[data-label="Salary"]')).toHaveTextContent('$60');
+    expect(playerRow.querySelector('[data-label="Total FP"]')).toHaveTextContent('0.00');
+    expect(playerRow.querySelector('[data-label="Cap bonus"]')).toBeNull();
+    expect(playerRow.querySelector('.hds-player-cap-spacer')).toBeEmptyDOMElement();
+    const mobileStats = playerRow.querySelector('.hds-mobile-stats-scroll');
+    expect(mobileStats).toHaveAttribute('tabindex', '0');
+    expect([...mobileStats.querySelectorAll('dt')].map(cell => cell.textContent)).toEqual(['Slot', ...SCORING_CATEGORIES.map(category => category.abbreviation)]);
+    expect([...mobileStats.querySelectorAll('dd')].map(cell => cell.textContent)).toEqual(['F1', ...SCORING_CATEGORIES.map(() => '0')]);
+    const managerStats = managerRows[0].querySelector('.hds-mobile-stats');
+    expect([...managerStats.querySelectorAll('dt')].map(cell => cell.textContent)).toEqual(['Rank', ...SCORING_CATEGORIES.map(category => category.abbreviation), 'FP']);
+    expect(managerStats.querySelector(':scope > div:last-child > dd')).toHaveTextContent('38.00');
     expect(within(roster).getAllByText('Empty slot')).toHaveLength(6);
     expect(table.querySelectorAll('table')).toHaveLength(0);
     expect(table.querySelectorAll('thead')).toHaveLength(1);
@@ -49,7 +60,7 @@ describe('Daily contiguous standings', () => {
     expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
     expect([...table.querySelectorAll('.hds-manager-row')].map(row => row.firstElementChild.textContent)).toEqual(['1', '1']);
     fireEvent.click(screen.getByRole('button', { name: 'Value team' }));
-    expect(within(table).getByRole('row', { name: /Zero Skater/ }).children).toHaveLength(7);
+    expect(within(table).getByRole('row', { name: /Zero Skater/ }).querySelectorAll(':scope > :not(.hds-mobile-stat-strip)')).toHaveLength(7);
     expect(screen.queryByRole('columnheader', { name: 'EVG' })).not.toBeInTheDocument();
   });
 

@@ -145,8 +145,14 @@ async function renderTopBar(
 }
 
 describe("top bar navigation", () => {
-  it.each([[false, false], [false, true], [true, false], [true, true]])("offers Download App only in the mobile account menu (desktop: %s, installed: %s)", async (desktop, installed) => {
-    vi.stubGlobal("matchMedia", vi.fn(query => ({ matches: query === "(display-mode: standalone)" ? installed : query === "(min-width: 1024px)" && desktop, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  it.each([
+    [false, "browser"], [false, "standalone"], [false, "observed"],
+    [true, "browser"], [true, "standalone"], [true, "observed"],
+  ])("offers Download App in the account menu until installation is observed (desktop: %s, installation: %s)", async (desktop, installation) => {
+    const previousInstallation = localStorage.getItem("hundo:observed-install:v1");
+    if (installation === "observed") localStorage.setItem("hundo:observed-install:v1", "installed");
+    else localStorage.removeItem("hundo:observed-install:v1");
+    vi.stubGlobal("matchMedia", vi.fn(query => ({ matches: query === "(display-mode: standalone)" ? installation === "standalone" : query === "(min-width: 1024px)" && desktop, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     try {
       const view = await renderTopBar("member", "member", { visibleLeagues: [], initialEntry: "/leagues", expectedLogoHref: "/leagues", openMenu: !desktop });
       expect(document.querySelector('a[href="/install"]')).not.toBeInTheDocument();
@@ -156,14 +162,19 @@ describe("top bar navigation", () => {
       expect(within(menu).getByRole("link", { name: "Play Tip Jar", exact: true })).toHaveAttribute("href", "/games/tip-jar");
       expect(within(menu).getByRole("link", { name: "Play Mr. Boni", exact: true })).toHaveAttribute("href", "/games/mr-boni");
       const link = within(menu).queryByRole("link", { name: "Download App", exact: true });
-      if (installed || desktop) expect(link).not.toBeInTheDocument();
+      if (installation !== "browser") expect(link).not.toBeInTheDocument();
       else {
         expect(link).toHaveAttribute("href", "/install");
+        expect(link.querySelector(".lucide-download")).toHaveAttribute("aria-hidden", "true");
+        expect(link.previousElementSibling).toHaveAccessibleName("Play Mr. Boni");
+        expect(link.nextElementSibling).toHaveAccessibleName("Sign out");
         await view.user.click(link);
         expect(document.querySelector(".hl-account-menu")).not.toBeInTheDocument();
       }
     } finally {
       vi.unstubAllGlobals();
+      if (previousInstallation === null) localStorage.removeItem("hundo:observed-install:v1");
+      else localStorage.setItem("hundo:observed-install:v1", previousInstallation);
     }
   });
 

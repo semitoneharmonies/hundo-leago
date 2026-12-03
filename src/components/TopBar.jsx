@@ -45,7 +45,7 @@ import { DesktopSidebar } from "./DesktopSidebar.jsx";
 import { MobileNavigation } from "./MobileNavigation.jsx";
 import "./MobileNavigation.css";
 import { useDesktopLayout } from "../shared/useDesktopLayout.js";
-import { useInstalledApp } from "../features/install/useInstalledApp.js";
+import { useObservedInstallation } from "../features/install/useInstalledApp.js";
 import { KittyPaymentFlag } from "./KittyPaymentFlag.jsx";
 import { MiniGamesLinks } from "./MiniGamesLinks.jsx";
 import { AccountMiniGamesLinks } from "./AccountMiniGamesLinks.jsx";
@@ -141,7 +141,7 @@ function TopBar({ freezeBanner }) {
   const location = useLocation();
   const navigate=useNavigate();
   const desktop = useDesktopLayout();
-  const installed = useInstalledApp();
+  const installed = useObservedInstallation();
   const showSidebar = desktop && session.status === "authenticated";
   const headerRef = useRef(null);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -545,7 +545,7 @@ function TopBar({ freezeBanner }) {
                       Account and team settings
                     </Link>
                     <AccountMiniGamesLinks leagueId={leagueId} onSelect={closeMenus} />
-                    {!desktop && !installed && <Link to={routePaths.install} onClick={closeMenus}>
+                    {!installed && <Link to={routePaths.install} onClick={closeMenus}>
                       <Download aria-hidden="true" /> Download App
                     </Link>}
                     <button

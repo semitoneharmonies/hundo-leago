@@ -18,21 +18,43 @@
 .hds-stats-status.hds-collection-dot[data-status="collecting"] { background:#ffca54; box-shadow:0 0 8px #ffca54aa; }
 .hds-stats-status.hds-collection-dot[data-status="collected"] { background:#5ef2a4; box-shadow:0 0 8px #5ef2a499; }
 .hds-base-fp { font-weight:600; color:#dce6f5; white-space:nowrap; }
-/* Portrait standings keep every stat readable without widening the page. */
-@media (max-width:680px) and (orientation:portrait) {
+.hds-contiguous .hds-mobile-stat-strip { display:none; }
+/* Mobile cards keep key totals beside the name and scroll only the stat row. */
+@media (max-width:680px) {
   .hds-standings-scroll { overflow:visible; }
   .hds-standings-table.hds-contiguous { display:block; min-width:0; width:100%; }
   .hds-contiguous > thead { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .hds-contiguous > tbody { display:block; width:100%; }
   .hds-contiguous > tbody[hidden] { display:none; }
-  .hds-contiguous > tbody > tr { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin-top:10px; border:1px solid var(--hds-line,#29364c); border-radius:7px; overflow:hidden; }
-  .hds-skin .hds-contiguous > tbody > tr > :is(td,th) { min-width:0; width:auto; padding:7px 5px; text-align:center; white-space:normal; font-size:.72rem; overflow-wrap:anywhere; }
-  .hds-skin .hds-contiguous > tbody > tr > th { grid-column:1/-1; grid-row:1; text-align:left; padding:8px; }
-  .hds-contiguous > tbody > tr > td[data-label]::before { content:attr(data-label); display:block; margin-bottom:3px; color:var(--hds-dim,#a1b0c5); font:500 .62rem/1.3 var(--hds-body); }
+  .hds-contiguous > tbody > tr { display:grid; grid-template-columns:minmax(0,1fr) 20px auto auto auto; gap:0; margin-top:10px; border:1px solid var(--hds-line,#29364c); border-radius:7px; overflow:hidden; }
+  .hds-contiguous > tbody > .hds-player-row { grid-template-columns:minmax(0,1fr) 20px auto auto; }
+  .hds-skin .hds-contiguous > tbody > tr > :is(td,th) { min-width:0; width:auto; padding:7px 5px; align-content:center; text-align:center; white-space:nowrap; font-size:.72rem; }
+  .hds-skin .hds-contiguous > tbody > tr > th { grid-column:1; grid-row:1; text-align:left; padding:6px; }
+  .hds-contiguous > tbody > tr > .hds-status-column { grid-column:2; grid-row:1; }
+  .hds-contiguous > tbody > tr > .hds-salary-total { grid-column:3; grid-row:1; }
+  .hds-contiguous > tbody > tr > .hds-cap-bonus { grid-column:4; grid-row:1; }
+  .hds-contiguous > tbody > .hds-manager-row > .hds-fp { grid-column:5; grid-row:1; }
+  .hds-contiguous > tbody > .hds-player-row > .hds-fp { grid-column:4; grid-row:1; }
+  .hds-contiguous > tbody > tr > td[data-label]::before { content:attr(data-label); display:block; margin-bottom:3px; color:var(--hds-dim,#a1b0c5); font:500 .6rem/1.3 var(--hds-body); }
+  .hds-contiguous > tbody > tr > td.hds-status-column::before { display:none; }
+  .hds-contiguous > tbody > tr > :is(.hds-rank,.hds-roster-slot,.hds-category-stat,.hds-base-fp,.hds-player-cap-spacer) { display:none; }
+  .hds-skin .hds-contiguous > tbody > tr > .hds-mobile-stat-strip { display:block; grid-column:1/-1; grid-row:2; padding:0; border-bottom:0; }
+  .hds-mobile-stats-scroll { max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; }
+  .hds-mobile-stats-scroll:focus-visible { outline:2px solid #d48bc7; outline-offset:-2px; }
+  .hds-mobile-stats { display:flex; flex-wrap:nowrap; gap:0; width:max-content; min-width:100%; margin:0; padding:7px 2px; }
+  .hds-mobile-stats > div { flex:1 0 30px; padding:0 3px; text-align:center; }
+  .hds-mobile-stats dt { color:var(--hds-dim,#a1b0c5); font:500 .62rem/1.3 var(--hds-body); }
+  .hds-mobile-stats dd { margin:3px 0 0; font-size:.72rem; font-variant-numeric:tabular-nums; }
   .hds-skin .hds-contiguous > tbody > tr > td:last-child { position:static; box-shadow:none; font-size:.85rem; }
-  .hds-skin .hds-contiguous .hds-score-name { font-size:.85rem; }
+  .hds-skin .hds-contiguous .hds-score-name { display:flex; width:100%; min-width:0; gap:4px; font-size:.8rem; }
+  .hds-score-name > svg { flex-shrink:0; }
+  .hds-score-name-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .hds-contiguous > tbody > .hds-player-row > .hds-roster-player { padding-left:9px; }
-  .hds-skin .hds-contiguous .hds-salary-bonus { font-size:.62rem; white-space:normal; }
+  .hds-contiguous .hds-roster-player :is(strong,.hd-player-name) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hds-skin .hds-contiguous .hd-player-name-trigger:focus-visible { outline-offset:-2px; }
+  .hds-skin .hds-contiguous .hds-salary-bonus { font-size:.6rem; }
+}
+@media (max-width:680px) and (orientation:portrait) {
   .hds-own-roster .hds-roster-table { table-layout:fixed; }
   .hds-own-roster .hds-roster-table thead th:nth-child(1) { width:13%; }
   .hds-own-roster .hds-roster-table thead th:nth-child(2) { width:40%; }

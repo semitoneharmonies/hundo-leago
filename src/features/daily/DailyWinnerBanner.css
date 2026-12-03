@@ -53,6 +53,35 @@
   .hds-winner-banner__copy { gap: 4px 10px; }
   .hds-winner-banner__entry { flex-basis: 100%; }
   .hds-winner-banner__names { font-size: 1.25rem; }
+
+  .hd-recent-winners .hds-winner-banner {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    grid-template-areas: "trophy room score";
+    align-items: center;
+    gap: 2px 6px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: .6875rem;
+    line-height: 1.35;
+  }
+  .hd-recent-winners { gap: 6px; margin-bottom: 12px; }
+  .hd-recent-winners .hds-winner-banner__trophy { width: 14px; height: 14px; }
+  .hd-recent-winners .hds-winner-banner__copy { display: contents; }
+  .hd-recent-winners .hds-winner-banner__label,
+  .hd-recent-winners .hds-winner-banner__score > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hd-recent-winners .hds-winner-banner__room { grid-area: room; font-size: .875rem; }
+  .hd-recent-winners .hds-winner-banner__entry { grid-column: 1 / -1; display: block; }
+  .hd-recent-winners .hds-winner-banner__names { font-size: .9375rem; }
+  .hd-recent-winners .hds-winner-banner__score > b { font-size: .9375rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hds-winner-banner::before { animation: none; display: none; }
