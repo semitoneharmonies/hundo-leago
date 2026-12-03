@@ -1,5 +1,5 @@
 export const DAILY_AUCTION_FORMATS = Object.freeze({
-  standard: { label: "Standard", minutes: 30, playerSeconds: 120, intervalMinutes: 15 },
+  standard: { label: "Classic", minutes: 30, playerSeconds: 120, intervalMinutes: 15 },
   rapid: { label: "Rapid", minutes: 10, playerSeconds: 60, intervalMinutes: 5 },
 });
 

@@ -20,8 +20,8 @@ describe("Daily room game selection", () => {
   });
   it.each([[0, null], [1, 6], [2, 6], [3, 8], [4, 8], [5, 10], [7, 10], [8, 12], [10, 12], [11, 16], [13, 16], [14, 18], [16, 18]])(
     "recommends %s games → %s managers", (games, expected) => expect(recommendedManagers(games)).toBe(expected));
-  it("keeps legacy rooms Standard and uses the saved duration fields", () => {
-    expect(roomAuctionDetails({})).toMatchObject({ label: "Standard", minutes: 30, playerSeconds: 120 });
+  it("labels legacy rooms Classic and uses the saved duration fields", () => {
+    expect(roomAuctionDetails({})).toMatchObject({ label: "Classic", minutes: 30, playerSeconds: 120 });
     expect(roomAuctionDetails({ auctionFormat: "rapid", auctionDurationMinutes: 10, playerAuctionSeconds: 60 }))
       .toMatchObject({ label: "Rapid", minutes: 10, playerSeconds: 60 });
   });

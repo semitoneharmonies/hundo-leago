@@ -44,7 +44,7 @@ describe("compact waiting and auction room header", () => {
     expect([...schedule.querySelectorAll("time")].map(time => time.dateTime)).toEqual([base.auctionStartsAt, base.firstGameAt]);
     const games = screen.getByRole("group", { name: "Games in this room’s slate" });
     expect(header.nextElementSibling).toContainElement(games);
-    expect(games).toHaveTextContent("VAN @ SEA");
+    expect(games).toHaveTextContent(/VAN\s*@\s*SEA/);
     expect(container.querySelector(".hd-waiting")).toBeNull();
     expect(screen.queryByText(/Auction opens|Rosters lock|Reminder 10 minutes|Cap bonus:/)).not.toBeInTheDocument();
   });

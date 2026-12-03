@@ -1,4 +1,5 @@
 const PREFIX = "hundo:last-area:v1:";
+const LEAGUE_PREFIX = "hundo:last-leago:v1:";
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 export function areaFromPath(pathname) {
@@ -23,6 +24,17 @@ export function readEntryPreference(userId, storage) {
   return null;
 }
 
+export function readLastLeaguePreference(userId, storage) {
+  if (!SAFE_ID.test(userId || "")) return null;
+  try {
+    const target = storage ?? globalThis.localStorage;
+    const leagueId = target.getItem(LEAGUE_PREFIX + userId);
+    if (SAFE_ID.test(leagueId || "")) return leagueId;
+    const area = readEntryPreference(userId, target);
+    return area?.product === "leago" ? area.leagueId : null;
+  } catch { return null; }
+}
+
 export function rememberEntryPreference(userId, area, storage) {
   if (!SAFE_ID.test(userId || "") || !area) return;
   const value = area.product === "daily" ? { product: "daily" }
@@ -31,6 +43,11 @@ export function rememberEntryPreference(userId, area, storage) {
   if (!value) return;
   try {
     const target = storage ?? globalThis.localStorage;
+    // Daily remembers the product without erasing this account's Leago return.
+    const leagueId = value.product === "leago" ? value.leagueId : readLastLeaguePreference(userId, target);
+    if (leagueId && target.getItem(LEAGUE_PREFIX + userId) !== leagueId) {
+      target.setItem(LEAGUE_PREFIX + userId, leagueId);
+    }
     const serialized = JSON.stringify(value);
     if (target.getItem(PREFIX + userId) !== serialized) target.setItem(PREFIX + userId, serialized);
   } catch { /* Device storage is optional; no server-side browsing log is kept. */ }

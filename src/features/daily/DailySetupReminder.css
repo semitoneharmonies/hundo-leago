@@ -1,0 +1,38 @@
+.hd-setup-reminder {
+  position: absolute;
+  top: var(--hd-setup-top, 100%);
+  right: 0;
+  z-index: -1;
+  width: min(max(255px, 100%), calc(100vw - 36px));
+  box-sizing: border-box;
+  padding: 20px 13px 9px;
+  border: 1px solid #4e3d58;
+  border-top: 2px solid #9e6f9c;
+  border-radius: 0 0 10px 10px;
+  background: #191a2b;
+  color: #c8c4d1;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 12%);
+  pointer-events: none;
+  animation: hd-setup-arrive 180ms ease-out;
+  transition-property: none;
+}
+.hd-setup-reminder__arrow {
+  position: absolute;
+  top: 3px;
+  left: var(--hd-setup-arrow, calc(100% - 30px));
+  width: 15px;
+  height: 15px;
+  transform: translateX(-50%);
+  color: #c18dbb;
+  stroke-width: 1.7;
+  transition-property: none;
+}
+.hd-setup-reminder p { margin: 0; font-size: .75rem; line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
+.hd-app-header:has(.hd-setup-reminder) { margin-bottom: var(--hd-setup-height, 52px); }
+@keyframes hd-setup-arrive {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hd-setup-reminder { animation: none; }
+}

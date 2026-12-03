@@ -7,6 +7,6 @@ export function roomOrdinal(value) {
 
 export function defaultDailyRoomName(viewer, ordinal = 1, format = "standard") {
   const username = (viewer?.username || viewer?.displayName || "Your").trim();
-  const suffix = "'s " + (ordinal > 1 ? roomOrdinal(ordinal) + " " : "") + "Room " + (format === "rapid" ? "⚡" : "⏱");
+  const suffix = "'s " + (ordinal > 1 ? roomOrdinal(ordinal) + " " : "") + "Room " + (format === "rapid" ? "⚡" : "☕");
   return username.slice(0, Math.max(0, 60 - suffix.length)) + suffix;
 }

@@ -10,6 +10,8 @@ import { dailyNow, formatDay, formatRoomTimeParts, formatTime, phaseLabels } fro
 import { dailyStartTimes } from "./dailyStartTimes.js";
 import { auctionFormatDetails, capRateText, dailyGameSelection, recommendedManagers } from "./dailyRoomOptions.js";
 import { DailyFormatBadge } from "./DailyFormatBadge.jsx";
+import { DailyCapBonusBadge } from "./DailyCapBonusBadge.jsx";
+import { DailyManagersBadge } from "./DailyManagersBadge.jsx";
 import { defaultDailyRoomName } from "./dailyRoomName.js";
 import { DailyCreateGames } from "./DailyCreateGames.jsx";
 import { DailyCreateConfirmation } from "./DailyCreateConfirmation.jsx";
@@ -34,6 +36,7 @@ const slateDayLabel = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinit
   ? slateDayFormat.format(new Date(date + "T12:00:00Z")) : "Game day unavailable";
 
 export function RoomCard({ room, slate, viewer, pending, onJoin, outlineColour }) {
+  const headingId = useId();
   const canJoin = !room.joined && room.memberCount < room.capacity && ["waiting", "auction"].includes(room.phase);
   const owner = room.commissionerName || room.members?.find(member => member.id === room.commissionerId)?.name ||
     (viewer?.id === room.commissionerId ? viewer.displayName : null);
@@ -45,34 +48,30 @@ export function RoomCard({ room, slate, viewer, pending, onJoin, outlineColour }
   const leadPoints = Math.max(...scored.map(member => member.points));
   const leaders = room.leaders || (room.winners?.length ? room.winners : scored.filter(member => member.points === leadPoints));
   return <li className="hds-room-card" data-room-outline={room.outlineColour || outlineColour} data-auction-format={rapid ? "rapid" : "standard"}>
-    <div className="hds-room-name"><h3>{room.name}</h3>
+    <div className="hds-room-name"><h3 id={headingId}>{room.name}</h3>
       {room.joined && <small className="hds-your-room">Your room</small>}
-      <DailyFormatBadge room={room}/>
-      <small className="hds-cap-choice" data-enabled={room.capBonusRatePercent > 0}
-        title={room.capBonusRatePercent > 0 ? capRateText(room.capBonusRatePercent) + "% extra positive team FP per $1 unspent" : "Team score uses hockey FP only"}>
-        Cap savings bonus <b>{capRateText(room.capBonusRatePercent ?? 0)}%</b> per $1 saved</small>
       {room.phase !== "void" && room.winners?.length ? <small>Winner{room.winners.length > 1 ? "s" : ""} · {room.winners.map(w => w.name).join(" & ")}</small>
-        : (room.mode === "practice" || room.phase !== "waiting") && <small>{[room.mode === "practice" && "Practice room", phaseLabels[room.phase]].filter(Boolean).join(" · ")}</small>}
+        : (room.mode === "practice" || !["waiting", "locked"].includes(room.phase)) && <small>{[room.mode === "practice" && "Practice room", room.phase !== "locked" && phaseLabels[room.phase]].filter(Boolean).join(" · ")}</small>}
+      {canJoin && <button type="button" className="hds-button hds-card-join" disabled={pending} aria-label={"Join " + room.name} onClick={() => onJoin(room.id)}>Join room</button>}
+      {!canJoin && !room.joined && <small className="hds-room-availability">{room.memberCount >= room.capacity && ["waiting", "auction"].includes(room.phase) ? "Full" : "Joining closed"}</small>}
     </div>
     <div className="hds-auction-ticket">
       <div className="hds-ticket-stub"><Gavel aria-hidden="true"/><span>Auction</span></div>
-      <time className="hds-ticket-copy" dateTime={room.auctionStartsAt} aria-label={"Auction: " + auctionTimeLabel(room.auctionStartsAt)}>
-        <span className="hds-ticket-day">{otherDay ? formatDay(room.auctionStartsAt) : auctionTime.weekday}</span>
-        <strong className="hds-ticket-time">{auctionTime.clock}{" "}<span>{auctionTime.period} PT</span></strong>
-      </time>
+      <div className="hds-ticket-copy">
+        <time dateTime={room.auctionStartsAt} aria-label={"Auction: " + auctionTimeLabel(room.auctionStartsAt)}>
+          <span className="hds-ticket-day">{otherDay ? formatDay(room.auctionStartsAt) : auctionTime.weekday}</span>
+          <strong className="hds-ticket-time">{auctionTime.clock}{" "}<span>{auctionTime.period} PT</span></strong>
+        </time>
+        <div className="hds-ticket-details"><DailyFormatBadge room={room}/><DailyCapBonusBadge rate={room.capBonusRatePercent ?? 0}/></div>
+      </div>
     </div>
     <div className="hds-room-cell hds-room-commish"><span>{afterAuction ? "Leader" : "Commish"}</span><strong>{afterAuction ? leaders.map(member => member.name).join(" & ") || "—" : owner || "—"}</strong></div>
-    <div className="hds-room-cell hds-seats" aria-label={room.memberCount + " of " + room.capacity + " managers"}><span>Managers</span><strong>{room.memberCount}/{room.capacity}</strong></div>
-    <div className="hds-row-actions">
-      {canJoin && <button type="button" className="hds-button" disabled={pending} aria-label={"Join " + room.name} onClick={() => onJoin(room.id)}>Join room</button>}
-      <Link className={"hds-button" + (room.joined ? " hds-button-solid" : "")} to={routePaths.dailyRoom(room.id)}>
-        {!room.joined && room.phase === "auction" ? "Watch auction" : "View room"}</Link>
-      {!canJoin && !room.joined && <small className="hds-room-availability">{room.memberCount >= room.capacity && ["waiting", "auction"].includes(room.phase) ? "Full" : "Joining closed"}</small>}
-    </div>
+    <DailyManagersBadge room={room}/>
+    <Link className="hds-room-link" aria-describedby={headingId} to={routePaths.dailyRoom(room.id)}>View room</Link>
   </li>;
 }
 
-export function DailyLobbyScreen({ rooms = [], outlineColours, slate, viewer, pending = false, onJoin }) {
+export function DailyLobbyScreen({ rooms = [], outlineColours, slate, slateOptions = [], viewer, pending = false, onJoin }) {
   const byDate = new Map();
   for (const room of rooms) {
     const date = room.date || "";
@@ -80,13 +79,14 @@ export function DailyLobbyScreen({ rooms = [], outlineColours, slate, viewer, pe
     byDate.get(date).push(room);
   }
   const groups = [...byDate].sort(([a], [b]) => (a || "9999").localeCompare(b || "9999"));
+  const gamesByDate = new Map(slateOptions.map(option => [option.date, option.games || []]));
   return <section className="hds-lobby hds-skin" aria-label="Daily rooms">
     <header className="hds-titleband hds-lobby-heading">
       <div><h1>Rooms</h1><p>Choose a room to play or watch.</p></div>
       <Link className="hds-button hds-open-room" to={routePaths.dailyCreate}><Plus size={22} aria-hidden="true"/>Open A Room</Link>
     </header>
     {groups.map(([date, list]) => <section key={date} className="hds-room-group" aria-label={slateDayLabel(date) + " games"}>
-      <h2>{slateDayLabel(date)} <small>games</small></h2>
+      <header className="hds-day-heading"><h2>{slateDayLabel(date)}</h2><DailySlateGames games={gamesByDate.get(date) || []} ariaLabel={slateDayLabel(date) + " NHL games"}/></header>
       <ul className="hds-room-cards">{list.map(room => <RoomCard key={room.id} room={room} slate={slate} viewer={viewer} pending={pending} onJoin={onJoin} outlineColour={outlineColours?.get(room.id)}/>)}</ul>
     </section>)}
     {!rooms.length && <p className="hds-empty">No rooms are open yet. Open a room to get started.</p>}

@@ -1,0 +1,3 @@
+.hd-room-day-divider { display:flex; align-items:center; gap:14px; color:#b9c7dc; font-size:.875rem; font-weight:600; }
+.hd-room-day-divider::before,.hd-room-day-divider::after { content:""; height:1px; background:#64718a88; flex:1; }
+.hd-room-day-divider time { white-space:nowrap; }

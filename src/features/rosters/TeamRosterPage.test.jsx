@@ -659,6 +659,26 @@ describe("authoritative team roster page", () => {
     ).toBeInTheDocument();
   });
 
+  it("sends one direct Bench-to-IR command for an injured bench player", async () => {
+    const data = workspace();
+    data.players[0].rosterCategory = "Bench";
+    data.players[0].contract.aavCents = 400;
+    data.players[0].injuredReserveEligible = true;
+    const httpClient = { request: vi.fn(async () => ({ data: {} })) };
+    renderWithProviders(
+      <TeamRosterPage workspace={data} teams={[data.team]} managerName="League Manager"
+        onTeamChange={() => {}} httpClient={httpClient} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Move Active Player to injured reserve" }));
+    await waitFor(() => expect(httpClient.request).toHaveBeenCalledWith(
+      expect.stringContaining(`/roster/${activeOwnershipId}/move`),
+      expect.objectContaining({ method: "POST", body: {
+        confirmedIllegal: false, destinationCategory: "Injured Reserve", expectedVersion: 1,
+      } })
+    ));
+    expect(httpClient.request.mock.calls.filter(([url]) => url.endsWith("/move"))).toHaveLength(1);
+  });
+
   it("offers compact roster actions and sends authoritative commands", async () => {
     const data = workspace();
     data.players[0].injuredReserveEligible = true;
@@ -714,15 +734,15 @@ describe("authoritative team roster page", () => {
     ).toBeEnabled();
     expect(
       within(injuredRow).getByRole("button", {
-        name: "Move to active Injured Player",
+        name: "Move to bench Injured Player",
       })
     ).toHaveAttribute(
       "title",
-      "Move Injured Player to active before moving them to the bench"
+      "Move to bench Injured Player"
     );
 
     await within(injuredRow)
-      .getByRole("button", { name: "Move to active Injured Player" })
+      .getByRole("button", { name: "Move to bench Injured Player" })
       .click();
     await waitFor(() =>
       expect(httpClient.request).toHaveBeenCalledWith(
@@ -733,7 +753,7 @@ describe("authoritative team roster page", () => {
           method: "POST",
           body: {
             confirmedIllegal: false,
-            destinationCategory: "Active",
+            destinationCategory: "Bench",
             expectedVersion: 3,
           },
         })

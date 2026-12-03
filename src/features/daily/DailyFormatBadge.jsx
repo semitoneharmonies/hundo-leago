@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Timer, Zap } from "lucide-react";
+import { Coffee, Zap } from "lucide-react";
 import { roomAuctionDetails } from "./dailyRoomOptions.js";
 
 export function DailyFormatBadge({ room }) {
@@ -8,7 +8,7 @@ export function DailyFormatBadge({ room }) {
   const [open, setOpen] = useState(false);
   const format = roomAuctionDetails(room);
   const rapid = room.auctionFormat === "rapid";
-  const Icon = rapid ? Zap : Timer;
+  const Icon = rapid ? Zap : Coffee;
   useEffect(() => {
     if (!open) return;
     const dismiss = event => { if (!container.current?.contains(event.target)) setOpen(false); };
@@ -16,7 +16,8 @@ export function DailyFormatBadge({ room }) {
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [open]);
   return <span ref={container} className="hds-format-details" data-format={rapid ? "rapid" : "standard"}
-    onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+    onMouseEnter={() => setOpen(true)}
+    onMouseLeave={event => { if (!event.currentTarget.contains(document.activeElement)) setOpen(false); }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
     <button type="button" className="hds-format-badge" aria-expanded={open} aria-describedby={open ? id : undefined}

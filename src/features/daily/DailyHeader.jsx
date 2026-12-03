@@ -8,19 +8,19 @@ import { HundoBrand } from "../../components/HundoBrand.jsx";
 import { AccountMiniGamesLinks } from "../../components/AccountMiniGamesLinks.jsx";
 import { dailyRead } from "./dailyApi.js";
 import { useSession } from "../session/sessionContext.js";
-import { useInstalledApp } from "../install/useInstalledApp.js";
-import { useDesktopLayout } from "../../shared/useDesktopLayout.js";
+import { useObservedInstallation } from "../install/useInstalledApp.js";
+import { DailySetupReminder } from "./DailySetupReminder.jsx";
 
 export function DailyHeader() {
   const session = useSession();
-  const installed = useInstalledApp();
-  const desktop = useDesktopLayout();
+  const installed = useObservedInstallation();
   const { pathname } = useLocation();
   const [accountOpen, setAccountOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutWarning, setSignOutWarning] = useState("");
   const accountRef = useRef(null);
   const accountButtonRef = useRef(null);
+  const notificationRef = useRef(null);
   const authenticated = session.status === "authenticated";
   const notifications = useQuery({
     ...dailyRead(session, "/notifications"),
@@ -69,7 +69,7 @@ export function DailyHeader() {
       <div className="hl-app-header__account" ref={accountRef}
         onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setAccountOpen(false); }}>
         {authenticated ? <>
-          <Link className="hl-notification-link" to={routePaths.dailyNotifications}
+          <Link ref={notificationRef} className="hl-notification-link" to={routePaths.dailyNotifications}
             aria-label={unreadCount ? `Daily notifications, ${unreadLabel} unread` : "Daily notifications"}>
             <Bell aria-hidden="true" />
             {unreadCount > 0 && <span aria-hidden="true">{unreadLabel}</span>}
@@ -83,6 +83,8 @@ export function DailyHeader() {
             </span>
             <ChevronDown className={accountOpen ? "is-rotated" : ""} aria-hidden="true" />
           </button>
+          <DailySetupReminder key={session.user.id} session={session} installed={installed}
+            accountButtonRef={accountButtonRef} notificationRef={notificationRef} accountOpen={accountOpen} />
           {accountOpen && <div id="daily-account-menu" className="hl-account-menu">
             <div className="hl-account-menu__identity">
               <span className="hl-account-trigger__avatar" aria-hidden="true">{session.user.displayName.slice(0, 2).toUpperCase()}</span>
@@ -91,7 +93,7 @@ export function DailyHeader() {
             <Link to={routePaths.account}>Account and team settings</Link>
             <Link to={routePaths.dailyProfile} onClick={() => setAccountOpen(false)}>Daily stripes</Link>
             <AccountMiniGamesLinks onSelect={() => setAccountOpen(false)} />
-            {!desktop && !installed && <Link to={routePaths.install} onClick={() => setAccountOpen(false)}>
+            {!installed && <Link to={routePaths.install} onClick={() => setAccountOpen(false)}>
               <Download aria-hidden="true" /> Download App
             </Link>}
             <button type="button" className="hl-account-menu__signout" disabled={signingOut} onClick={signOut}>

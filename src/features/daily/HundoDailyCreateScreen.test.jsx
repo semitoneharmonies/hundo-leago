@@ -185,7 +185,7 @@ it("confirms a future Rapid room with the correct duration", () => {
   expect(onCreate.mock.calls[0][0].auctionFormat).toBe("rapid");
 });
 
-it("allows Rapid when a day has no remaining Standard start times", () => {
+it("allows Rapid when a day has no remaining Classic start times", () => {
   renderOptions({ options: [{ ...days[0], auctionStartOptions: [] }] });
   fireEvent.change(screen.getByLabelText("Room name"), { target: { value: "Last chance" } });
   expect(screen.getByLabelText("Auction start time")).toBeDisabled();
@@ -195,7 +195,7 @@ it("allows Rapid when a day has no remaining Standard start times", () => {
   expect(screen.getByRole("button", { name: "Create room" })).toBeEnabled();
 });
 
-it("labels rapid and legacy Standard rooms distinctly while preserving their metallic outline and exact bonus", () => {
+it("labels rapid and legacy Classic rooms distinctly while preserving their metallic outline and exact bonus", () => {
   const base = { date, firstGameAt, auctionStartsAt: startsAt, phase: "waiting", capacity: 8, memberCount: 1 };
   render(<MemoryRouter><RoomCard viewer={{ id: "viewer" }} room={{ ...base, id: "rapid", name: "Fast", auctionFormat: "rapid", auctionDurationMinutes: 10, playerAuctionSeconds: 60, capBonusRatePercent: 0.1 }} outlineColour="silver" onJoin={() => {}}/>
     <RoomCard viewer={{ id: "viewer" }} room={{ ...base, id: "old", name: "Old" }} onJoin={() => {}}/></MemoryRouter>);
@@ -203,6 +203,6 @@ it("labels rapid and legacy Standard rooms distinctly while preserving their met
   expect(rapid).toHaveAttribute("data-room-outline", "silver");
   expect(rapid).toHaveAttribute("data-auction-format", "rapid");
   expect(within(rapid).getByRole('button', { name: 'Rapid auction timing' })).toBeVisible();
-  expect(rapid).toHaveTextContent("Cap savings bonus 0.1% per $1 saved");
-  expect(within(screen.getByText("Old").closest("li")).getByRole('button', { name: 'Standard auction timing' })).toBeVisible();
+  expect(within(rapid).getByRole('button', { name: 'Cap savings bonus: 0.1%' })).toHaveTextContent("0.1%");
+  expect(within(screen.getByText("Old").closest("li")).getByRole('button', { name: 'Classic auction timing' })).toBeVisible();
 });

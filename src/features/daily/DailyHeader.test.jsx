@@ -7,7 +7,15 @@ import { DailyHeader } from './DailyHeader.jsx';
 
 vi.mock('../../components/QuoteTicker.jsx', () => ({ default: () => null }));
 vi.mock('../../components/HundoBrand.jsx', () => ({ HundoBrand: () => null }));
-it.each([[false, false], [false, true], [true, false], [true, true]])('keeps games universal and Download App mobile-only (desktop: %s, installed: %s)', async (desktop, installed) => {
+it.each(['anonymous', 'unknown'])('does not start setup reminders or private reads while %s', status => {
+  const request = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={client}><MemoryRouter><SessionContext.Provider value={{ status, user: null, httpClient: { request } }}><DailyHeader/></SessionContext.Provider></MemoryRouter></QueryClientProvider>);
+  expect(screen.queryByRole('complementary', { name: 'Daily setup reminder' })).not.toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+  view.unmount(); client.clear();
+});
+it.each([[false, false], [false, true], [true, false], [true, true]])('keeps games and the available install action in the account menu (desktop: %s, installed: %s)', async (desktop, installed) => {
   vi.stubGlobal('matchMedia', vi.fn(query => ({ matches: (installed && query === '(display-mode: standalone)') || (desktop && query === '(min-width: 1024px)'), addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   const request = vi.fn(async () => ({ data: { notifications: [], unreadCount: 0 }, meta: { serverNowMs: Date.now() } }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -18,7 +26,7 @@ it.each([[false, false], [false, true], [true, false], [true, true]])('keeps gam
     expect(menu.getByRole('link', { name: 'Play Tip Jar' })).toHaveAttribute('href', '/games/tip-jar');
     expect(menu.getByRole('link', { name: 'Play Mr. Boni' })).toHaveAttribute('href', '/games/mr-boni');
     const link = within(document.getElementById('daily-account-menu')).queryByRole('link', { name: 'Download App' });
-    if (desktop || installed) expect(link).not.toBeInTheDocument();
+    if (installed) expect(link).not.toBeInTheDocument();
     else {
       expect(link).toHaveAttribute('href', '/install');
       fireEvent.click(link);

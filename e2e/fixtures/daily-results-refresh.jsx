@@ -86,6 +86,24 @@ const leaders = names.map((username, index) => ({
   winPercentage: Math.round((12 - index) / (20 + index * 3) * 1000) / 10, averageTeamSalary: 58 + index * 3,
 }));
 const fixture = { requests: [], unexpected: [], rooms: scenario.get('rooms') === 'empty' ? [] : [waitingRoom, liveRoom, finishedRoom] };
+const needsSetup = scenario.get('setup') === '1';
+fixture.profile = { appearance: needsSetup ? null : { patternTemplate: 'even-two', primaryColour: '#123456', secondaryColour: '#abcdef', tertiaryColour: null } };
+fixture.notificationSettings = { preferences: { enabled: false }, configured: !needsSetup };
+if (!needsSetup) localStorage.setItem('hundo:observed-install:v1', 'installed');
+if (scenario.get('refinements') === '1') {
+  const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + day).toISOString().slice(0, 10);
+  const clubs = ['VAN', 'SEA', 'CGY', 'EDM', 'WPG', 'TOR', 'OTT', 'MTL', 'BOS', 'BUF', 'DET', 'FLA', 'TBL', 'CAR', 'CBJ', 'NYR', 'NYI', 'NJD', 'PHI', 'PIT', 'WSH', 'COL', 'DAL', 'MIN', 'NSH', 'STL', 'CHI', 'ANA', 'LAK', 'SJS', 'UTA', 'VGK'];
+  const games = Array.from({ length: 16 }, (_, index) => ({ id: `slate-game-${index}`, awayTeam: clubs[index * 2], homeTeam: clubs[index * 2 + 1],
+    startsAtMs: now + index * hour, gameState: ['FUT', 'LIVE', 'FINAL', 'OFF'][index % 4], statsCollected: index % 4 === 3 }));
+  Object.assign(waitingRoom, { members: [winner, runnerUp, third, manager('fourth', 'Northern Harbour Hockey Club')], memberCount: 4, games });
+  Object.assign(liveRoom, { joined: true, games, auctionStartsAt: today + 'T07:30:00Z' });
+  Object.assign(finishedRoom, { joined: false });
+  const earlier = { ...waitingRoom, id: 'earlier-joined', name: 'Earlier Joined', joined: true, auctionStartsAt: today + 'T06:30:00Z' };
+  const nextDay = { ...waitingRoom, id: 'next-day-joined', name: 'Next Day Joined', joined: true, date: tomorrow,
+    auctionStartsAt: tomorrow + 'T20:00:00Z', auctionEndsAt: tomorrow + 'T20:30:00Z', firstGameAt: tomorrow + 'T23:00:00Z', auctionFormat: 'rapid' };
+  fixture.rooms = [waitingRoom, nextDay, liveRoom, earlier, finishedRoom];
+  fixture.slateOptions = [{ date: today, day: 'today', status: 'open', games }, { date: tomorrow, day: 'tomorrow', status: 'open', games }];
+}
 const httpClient = {
   resourceUrl: value => value,
   async request(path, options = {}) {
@@ -93,16 +111,24 @@ const httpClient = {
     fixture.requests.push({ path, method });
     const { pathname, searchParams } = new URL(path, window.location.origin);
     let data;
+    if (method === 'POST' && scenario.get('refinements') === '1' && pathname.endsWith('/join')) {
+      const room = fixture.rooms.find(item => item.id === pathname.split('/').at(-2));
+      if (!room) throw new Error('Synthetic join room not found.');
+      room.joined = true;
+      return { data: { room: structuredClone(room) }, meta: { serverNowMs: Date.now() } };
+    }
     if (method !== 'GET') {
       fixture.unexpected.push(`${method} ${path}`);
       throw new Error('This read-only synthetic preview accepts no writes.');
     }
     if (pathname === '/api/v1/daily/notifications') data = { notifications: [], unreadCount: 0 };
+    else if (pathname === '/api/v1/daily/profile') data = { profile: fixture.profile };
+    else if (pathname === '/api/v1/daily/notification-settings') data = fixture.notificationSettings;
     else if (pathname === '/api/v1/daily/reminders') data = { reminders: [] };
     else if (pathname === '/api/v1/daily/recent-winners') data = { rooms: scenario.get('winner') === 'single' ? recentRooms.slice(0, 1) : recentRooms };
     else if (pathname === '/api/v1/daily/rooms') {
       const slate = { date: today, day: 'today', status: 'open', auctionStartsAt: at(2 * hour), firstGameAt: at(4 * hour) };
-      data = { rooms: fixture.rooms, slate, slateOptions: [slate], practiceSlate: { ...slate, status: 'available' } };
+      data = { rooms: fixture.rooms, slate, slateOptions: fixture.slateOptions ?? [slate], practiceSlate: { ...slate, status: 'available' } };
     } else if (pathname === '/api/v1/daily/history') {
       const offset = Number(searchParams.get('offset') || 0), limit = Number(searchParams.get('limit') || 20);
       data = { rooms: historyRooms.slice(offset, offset + limit), totalRooms: historyRooms.length,

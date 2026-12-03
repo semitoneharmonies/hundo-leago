@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { Fragment, useContext, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -22,7 +22,9 @@ import { DailyCreateScreen, DailyLobbyScreen } from "./HundoDailyRoomScreens.jsx
 import { dailyKey, dailyRead, dailyWrite, formatDay, rememberParticipation, roomPath } from "./dailyApi.js";
 import "./daily.css";
 import { assignRoomOutlineColours } from "./dailyRoomColours.js";
+import { dailyRoomStack, dailyRoomStackGroups } from "./dailyRoomStack.js";
 import "./DailyRoomColours.css";
+import "./DailyRoomStack.css";
 
 const dayNames = { today: "Today", tomorrow: "Tomorrow", next: "Next game day" };
 const slateMessages = {
@@ -55,7 +57,7 @@ function DailyDesk({ session, screen, roomId }) {
     },
     onError: () => { void lobby.refetch(); },
   });
-  const { rooms = [], slate, practiceSlate, slateOptions } = lobby.data ?? {};
+  const { rooms = [], slate, practiceSlate, slateOptions, roomSchedules } = lobby.data ?? {};
   const nextOpening = screen === "lobby" ? rooms.filter(room => room.joined && room.phase === "waiting")
     .map(room => room.auctionStartsAt).filter(value => Number.isFinite(Date.parse(value)))
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0] : null;
@@ -68,13 +70,13 @@ function DailyDesk({ session, screen, roomId }) {
   }, [lobby.data]);
   const today = slateOptions?.find(option => option.day === "today")?.date ?? practiceSlate?.date ?? clockDay;
   const currentRooms = rooms.filter(room => !["void", "closed"].includes(room.phase) && !isDailyHistoryRoom(room, today));
-  const viewingHistoryRoom = isDailyHistoryRoom(rooms.find(room => room.id === roomId) ?? {}, today);
-  const otherVisibleRooms = roomId && !viewingHistoryRoom ? currentRooms.filter(room => room.joined && room.id !== roomId) : [];
-  const roomOutlines = assignRoomOutlineColours(roomId ? [roomId, ...otherVisibleRooms.map(room => room.id)] : []);
+  const stackedRooms = dailyRoomStack(rooms, roomId, primaryRoom.data?.room, today);
+  const roomGroups = dailyRoomStackGroups(stackedRooms);
+  const roomOutlines = assignRoomOutlineColours(stackedRooms.map(room => room.id));
   const joinedRoomIds = currentRooms.filter(room => room.joined).map(room => room.id);
   // Preview the same stack each card opens, including joined rooms no longer shown as lobby cards.
   const lobbyRoomOutlines = new Map(screen === "lobby" ? currentRooms.map(room =>
-    [room.id, assignRoomOutlineColours([room.id, ...joinedRoomIds]).get(room.id)]) : []);
+    [room.id, assignRoomOutlineColours([room.id, ...(room.joined ? joinedRoomIds : [])]).get(room.id)]) : []);
   const options = slateOptions ?? (slate ? [{ ...slate, status: "open" }] : []);
   const showAudioControls = Boolean(roomId) && ["auction", "waiting"].includes(
     primaryRoom.data?.room?.phase ?? rooms.find(room => room.id === roomId)?.phase);
@@ -99,7 +101,7 @@ function DailyDesk({ session, screen, roomId }) {
       {screen === "lobby" && lobby.data && <>
         <DailyRecentWinners session={session}/>
         <DailyLobbyAudio rooms={currentRooms} viewerId={session.user.id}/>
-        <DailyLobbyScreen rooms={currentRooms.filter(room => room.phase !== "finished")} outlineColours={lobbyRoomOutlines} slate={slate} viewer={session.user} pending={mutation.isPending}
+        <DailyLobbyScreen rooms={currentRooms.filter(room => room.phase !== "finished")} outlineColours={lobbyRoomOutlines} slate={slate} slateOptions={[...options, ...(roomSchedules ?? [])]} viewer={session.user} pending={mutation.isPending}
           onJoin={(id) => mutation.mutate({ path: roomPath(id) + "/join", body: {} })} />
         {!slate && (options.length ? options.map(option => <p className="hd-note" key={option.date} role="status">
           {dayNames[option.day] ? dayNames[option.day] + " · " : ""}{formatDay(option.date + "T12:00:00Z")} · {slateMessages[option.status]}</p>)
@@ -117,9 +119,13 @@ function DailyDesk({ session, screen, roomId }) {
         onCreate={(body, key) => mutation.mutate({ path: "/rooms", body, key })}
         onCancel={() => navigate(routePaths.daily)} />}
       {roomId && <div className="hd-room-stack">
-        <DailyRoom key={roomId} session={session} roomId={roomId} outlineColour={roomOutlines.get(roomId)} primary />
-        {otherVisibleRooms.map(room =>
-          <DailyRoom key={room.id} session={session} roomId={room.id} outlineColour={roomOutlines.get(room.id)} />)}
+        {roomGroups.map(group => <Fragment key={group.date ?? "undated"}>
+          {group.date && <div className="hd-room-day-divider" role="separator" aria-label={formatDay(group.date + "T12:00:00Z") + " auctions"}>
+            <time dateTime={group.date}>{formatDay(group.date + "T12:00:00Z")}</time>
+          </div>}
+          {group.rooms.map(room => <DailyRoom key={room.id} session={session} roomId={room.id}
+            outlineColour={roomOutlines.get(room.id)} primary={room.id === roomId} />)}
+        </Fragment>)}
       </div>}
     </main>
   </>;

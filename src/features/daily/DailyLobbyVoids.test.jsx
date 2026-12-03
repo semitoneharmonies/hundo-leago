@@ -50,10 +50,12 @@ describe("Daily lobby terminal rooms", () => {
     show([room("void", "2026-11-29"), room("closed"), room("auction"), room("waiting")]
       .map(value => ({ ...value, joined: true })), roomId);
     expect(screen.getByRole("article", { name: "Room " + roomId })).toHaveAttribute("data-primary", "true");
-    expect(screen.getByRole("article", { name: "Room auction" })).toBeVisible();
-    expect(screen.getByRole("article", { name: "Room waiting" })).toBeVisible();
+    if (roomId === "auction") {
+      expect(screen.getByRole("article", { name: "Room auction" })).toBeVisible();
+      expect(screen.getByRole("article", { name: "Room waiting" })).toBeVisible();
+    }
     expect(screen.queryByRole("article", { name: "Room closed" })).not.toBeInTheDocument();
     if (roomId !== "void") expect(screen.queryByRole("article", { name: "Room void" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("article")).toHaveLength(roomId === "void" ? 3 : 2);
+    expect(screen.getAllByRole("article")).toHaveLength(roomId === "void" ? 1 : 2);
   });
 });

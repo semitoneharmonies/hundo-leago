@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../session/sessionContext.js";
 import { EntryDestination } from "./EntryDestination.jsx";
 import { useRememberEntryContext } from "./useRememberEntryContext.js";
-import { areaFromPath, readEntryPreference, rememberEntryPreference } from "./entryPreference.js";
+import { areaFromPath, readEntryPreference, readLastLeaguePreference, rememberEntryPreference } from "./entryPreference.js";
 
 beforeEach(() => localStorage.clear());
 
@@ -76,10 +76,22 @@ describe("remembered normal entry", () => {
   it("handles unavailable or malformed storage without unsafe destinations", () => {
     const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
     expect(readEntryPreference("alice", blocked)).toBeNull();
+    expect(readLastLeaguePreference("alice", blocked)).toBeNull();
     expect(() => rememberEntryPreference("alice", { product: "daily" }, blocked)).not.toThrow();
     localStorage.setItem("hundo:last-area:v1:alice", JSON.stringify({ product: "leago", leagueId: "//elsewhere" }));
     expect(readEntryPreference("alice")).toBeNull();
+    localStorage.setItem("hundo:last-leago:v1:alice", "//elsewhere");
+    expect(readLastLeaguePreference("alice")).toBeNull();
     expect(areaFromPath("/leagues/%E0%A4%A")).toBeNull();
     expect(areaFromPath("/reset-password")).toBeNull();
+  });
+
+  it("preserves an existing account-scoped Leago preference when first entering Daily", () => {
+    localStorage.setItem("hundo:last-area:v1:alice", JSON.stringify({ product: "leago", leagueId: "league-a" }));
+    expect(readLastLeaguePreference("alice")).toBe("league-a");
+    rememberEntryPreference("alice", { product: "daily" });
+    expect(readEntryPreference("alice")).toEqual({ product: "daily" });
+    expect(readLastLeaguePreference("alice")).toBe("league-a");
+    expect(readLastLeaguePreference("bob")).toBeNull();
   });
 });

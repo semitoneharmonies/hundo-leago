@@ -1,18 +1,22 @@
-.hd-slate-games { display:flex; align-items:center; gap:8px 12px; flex:1 1 260px; min-width:0; }
+.hd-slate-games { display:flex; align-items:center; gap:8px 10px; flex:1 1 260px; min-width:0; container-type:inline-size; overflow-x:auto; }
 .hd-slate-label { font-size:10px; color:var(--muted,#a6b3c6); }
-.hd-slate-games ul { display:flex; flex-wrap:wrap; gap:5px 14px; list-style:none; padding:0; margin:0; }
-.hd-slate-games li { white-space:nowrap; font-size:11px; line-height:1.5; font-weight:500; color:var(--text,#dbe4f0); }
-.hd-slate-games li span { color:var(--muted,#a6b3c6); }
+.hd-slate-games ul { display:grid; grid-template-columns:repeat(var(--hd-game-count),minmax(0,1fr)); align-items:center; flex:1; min-width:calc(var(--hd-game-count) * 44px); gap:2px; list-style:none; padding:0; margin:0; }
+.hd-slate-games li { display:flex; align-items:center; justify-content:center; gap:1px; white-space:nowrap; font-size:clamp(8px,calc((100cqi - 40px) / var(--hd-game-count) / 6.5),11px); line-height:1.5; font-weight:600; color:#63b7ff; }
+.hd-slate-games li[data-game-status="awaiting"] { color:#ffca54; }
+.hd-slate-games li[data-game-status="collected"] { color:#5ef2a4; }
+.hd-slate-games li span { color:inherit; opacity:.75; }
 .hd-room-slate {
   padding:8px 16px; border-bottom:1px solid #28505a;
   background:linear-gradient(110deg,#10333d,#122735 80%);
 }
 .hd-room-slate .hd-slate-label { color:#83cbd6; font-weight:600; }
-.hd-room-slate .hd-slate-games li { color:#d7eef1; }
-.hd-room-slate .hd-slate-games li span { color:#86adba; }
 .hds-standings-title { flex-wrap:wrap; gap:10px 20px; }
-.hds-standings-title > .hd-slate-games { display:flex; flex-direction:row; align-items:center; text-align:left; }
+.hds-standings-title > .hd-slate-games { display:flex; flex-flow:row nowrap; align-items:center; text-align:left; flex:1 1 260px; }
 .hds-final > .hd-slate-games { margin:12px 0; }
-@media(max-width:600px) { .hd-slate-games { flex-basis:100%; } .hd-slate-games ul { gap:4px 12px; } }
+@media(max-width:680px) {
+  .hd-slate-games { flex-basis:100%; overflow-x:auto; }
+  .hd-slate-games ul { flex:none; min-width:calc(var(--hd-game-count) * 64px); }
+  .hd-slate-games li { font-size:11px; }
+}
 @media(max-width:680px) { .hd-room-slate { padding:7px 12px; } }
 @media(max-height:540px) and (orientation:landscape) { .hd-room-slate { padding:4px 8px; } }

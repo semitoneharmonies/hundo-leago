@@ -18,16 +18,16 @@ const MOVE_DETAILS = {
 function RosterMoveButtons({ player, pending, onAction }) {
   const category = player.rosterCategory;
   const prospect = category === "Prospect";
-  return MOVE_TYPES[category].map((type) => {
+  const returnToBench = category === "Injured Reserve" &&
+    Number.isInteger(player.contract?.aavCents) && player.contract.aavCents <= 400;
+  const moveTypes = returnToBench ? ["ir", "bench"] : MOVE_TYPES[category];
+  return moveTypes.map((type) => {
     const isIr = type === "ir";
-    const irDisabled = isIr && (!player.injuredReserveEligible || (!prospect && category !== "Active"));
+    const irDisabled = isIr && (!player.injuredReserveEligible || category === "Injured Reserve");
     const { Icon, label } = MOVE_DETAILS[type];
     const ariaLabel = isIr && !prospect ? `Move ${player.name} to injured reserve` : `${label} ${player.name}`;
     let title = ariaLabel;
     if (irDisabled) title = `${player.name} is not currently eligible for injured reserve`;
-    if (type === "active" && player.rosterCategory === "Injured Reserve") {
-      title = `Move ${player.name} to active before moving them to the bench`;
-    }
     return (
       <button
         key={type}

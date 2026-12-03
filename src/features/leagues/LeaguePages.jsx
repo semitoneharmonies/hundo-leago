@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { routePaths } from "../../app/routePaths.js";
 import {
@@ -44,6 +44,7 @@ import {
 import { hasCommissionerAuthority, leagueAuthorityLabel } from "../../shared/leagueAuthority.js";
 import { teamColourClass, teamColourStyle } from "../../shared/teamIdentity.js";
 import { createIntentKey } from "../accounts/accountApi.js";
+import { readLastLeaguePreference } from "../accounts/entryPreference.js";
 import { PendingLeagueAccess } from "../notifications/NotificationsPage.jsx";
 
 function AdminMutationError({ error, creation = false }) {
@@ -340,6 +341,7 @@ function useAuthorizationCleanup(leagues) {
 
 export function LeagueSelectionPage() {
   const session = useSession();
+  const location = useLocation();
   const leaguesQuery = useVisibleLeagues();
   const adminUsers = useQuery({
     ...adminUsersQuery(session.httpClient),
@@ -354,6 +356,16 @@ export function LeagueSelectionPage() {
       (league) =>
         league.membership.effectiveAuthority === "platform_administrator"
     );
+
+  if (session.status === "authenticated" && location.state?.hundoBrandFrom === "daily") {
+    if (leaguesQuery.isPending) return <p role="status">Opening your dashboard…</p>;
+    const lastLeagueId = readLastLeaguePreference(session.user.id);
+    const returnLeague = leaguesQuery.data?.find(league => league.id === lastLeagueId)
+      || (leaguesQuery.data?.length === 1 ? leaguesQuery.data[0] : null);
+    if (!leaguesQuery.isError && returnLeague) {
+      return <Navigate to={routePaths.league(returnLeague.id)} replace state={location.state} />;
+    }
+  }
 
   return (
     <SessionGate>

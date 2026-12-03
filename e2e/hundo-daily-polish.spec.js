@@ -30,12 +30,21 @@ test('lobby tooltips and help controls fit the viewport', async ({ page }, testI
   await expect(page.getByRole('region', { name: 'Daily rooms', exact: true })).toBeVisible();
   await expect(page.locator('.hd-audio-actions')).toHaveCount(0);
   await expect(page.locator('.hd-nav').getByText(/Practice|Open room/)).toHaveCount(0);
-  const button = page.getByRole('button', { name: 'Standard auction timing' }).first();
+  const button = page.getByRole('button', { name: 'Classic auction timing' }).first();
   if (testInfo.project.use.isMobile) await button.tap();
   else await button.hover();
   await expect(page.getByRole('tooltip')).toHaveText('30 minutes maximum120 seconds per playerPlayer timers never extend the room deadline.');
   const tooltip = await page.getByRole('tooltip').boundingBox();
+  expect(tooltip.x).toBeGreaterThanOrEqual(0);
   expect(tooltip.x + tooltip.width).toBeLessThanOrEqual(page.viewportSize().width);
+  await page.getByRole('heading', { name: 'Rooms', exact: true }).click();
+  const bonus = page.getByRole('button', { name: 'Cap savings bonus: 0.25%' }).first();
+  if (testInfo.project.use.isMobile) await bonus.tap();
+  else await bonus.hover();
+  await expect(page.getByRole('tooltip')).toContainText('0.25% per $1 saved');
+  const bonusTooltip = await page.getByRole('tooltip').boundingBox();
+  expect(bonusTooltip.x).toBeGreaterThanOrEqual(0);
+  expect(bonusTooltip.x + bonusTooltip.width).toBeLessThanOrEqual(page.viewportSize().width);
   await contained(page);
   await page.screenshot({ path: testInfo.outputPath('lobby.png'), fullPage: true });
 });
@@ -60,7 +69,7 @@ test('waiting and live auction controls fit while ended rooms hide audio and sho
   await expect(page.getByLabel('New player minimum $1')).toBeVisible();
   expect(await page.locator('.hda-minimum').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
   await expect(page.locator('.hd-audio-actions .hd-action')).toHaveCount(2);
-  await expect(page.locator('.hd-room-box').first()).toHaveAttribute('data-room-outline', 'ice-blue');
+  await expect(page.locator('.hd-room-box[aria-labelledby="hd-room-waiting-room"]')).toHaveAttribute('data-room-outline', 'ice-blue');
   await contained(page);
   await page.screenshot({ path: testInfo.outputPath('auction.png'), fullPage: true });
   await page.goto(results + '#/daily/rooms/finished-room');
@@ -79,11 +88,11 @@ test('waiting and live auction controls fit while ended rooms hide audio and sho
 test('creation fits the screen and preserves edited names across formats', async ({ page }, testInfo) => {
   await page.goto('/e2e/fixtures/daily-room-options.html#/daily/create');
   const name = page.getByLabel('Room name', { exact: true });
-  await expect(name).toHaveValue("Harbour Lights's Room ⏱");
+  await expect(name).toHaveValue("Harbour Lights's Room ☕");
   await page.getByRole('radio', { name: 'Rapid', exact: true }).check();
   await expect(name).toHaveValue("Harbour Lights's Room ⚡");
   await name.fill('Friends on Ice');
-  await page.getByRole('radio', { name: 'Standard', exact: true }).check();
+  await page.getByRole('radio', { name: 'Classic', exact: true }).check();
   await expect(name).toHaveValue('Friends on Ice');
   if (page.viewportSize().width <= 680) expect(await name.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
   await contained(page);

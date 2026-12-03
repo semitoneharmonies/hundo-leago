@@ -20,6 +20,7 @@ export function InstallPage() {
     <div className="hl-install-grid">
       <section><h2>iPhone / iPad</h2><ol><li>Open this website in <strong>Safari</strong>.</li><li>Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</li><li>If shown, enable <strong>Open as Web App</strong>. Tap <strong>Add</strong>.</li><li>Open Hundo Leago from your home screen.</li></ol></section>
       <section><h2>Android</h2><ol><li>Open this website in <strong>Chrome</strong>.</li><li>Tap <strong>Install app</strong> above, or open the browser’s <strong>⋮ menu</strong>.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>, then confirm.</li><li>Open Hundo Leago from your home screen.</li></ol></section>
+      {desktop && <section><h2>Computer</h2><ol><li>Open Hundo in Chrome or Edge.</li><li>Choose <strong>Install app</strong> above when available, or use the browser’s install icon or app menu.</li><li>Open Hundo from your computer’s apps.</li></ol></section>}
     </div>
     <p className="hl-install-note">No app store or separate download needed. You may need to sign in again after installing. If you opened this link inside another app, open it in Safari or Chrome first.</p>
     {desktop && !installed && <PushSettings />}
