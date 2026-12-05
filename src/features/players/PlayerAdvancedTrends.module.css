@@ -1,0 +1,51 @@
+.advanced { min-width: 0; }
+.explanation { margin: 8px 0 !important; color: var(--hl-muted-foreground, #94a3b8); font-size: 11px; line-height: 1.5; }
+.metricControl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 7px 0; }
+.metricControl label { font-size: 11px; color: var(--hl-muted-foreground, #94a3b8); }
+.metricControl select { max-width: 100%; min-width: 110px; }
+.coverage { color: var(--hl-muted-foreground, #94a3b8); font-size: 10px; margin: 7px 0 !important; }
+.notice { margin: 10px 0 !important; padding: 10px; border: 1px solid #60a5fa55; border-radius: 7px; font-size: 11px; color: var(--hl-muted-foreground, #94a3b8); }
+.chartSection { --metric-colour: #62b5ff; margin: 14px 0 0; min-width: 0; }
+.chartSection[data-metric="pdo"] { --metric-colour: #f5bc62; }
+.chartHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.chartHeading h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--hl-foreground, #dce6f5); }
+.chartHeading span { font-size: 10px; color: var(--hl-muted-foreground, #94a3b8); }
+.chart { display: block; height: 178px; width: 100%; overflow: visible; cursor: crosshair; touch-action: pan-y; }
+.combinedChart { height: 216px; }
+.chart text { fill: var(--hl-muted-foreground, #a9b7ca); font: 11px var(--hl-font-body, sans-serif); }
+.plotBackground { fill: #ffffff03; }
+.chart .zoneLabel { fill: #b6c5d9; font-size: 10px; }
+.sharedReference { stroke: #9bafc6; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.selectionLine { stroke: #dce6f5; stroke-width: 1; opacity: .25; }
+.chartIntro { color: var(--hl-muted-foreground, #a9b7ca); font-size: 11px; margin: 10px 0 3px; }
+.chartIntro > span { display: block; margin-top: 3px; font-size: 10px; }
+.chartIntro strong { color: var(--hl-foreground, #dce6f5); font-weight: 500; }
+.grid { stroke: var(--hl-border, #26364e); stroke-width: 1; }
+.series { --metric-colour: #62b5ff; }
+.series[data-series="pdo"] { --metric-colour: #f5bc62; }
+.chart .tick { fill: var(--metric-colour); }
+.reference { stroke: var(--metric-colour); stroke-width: 1.3; stroke-dasharray: 2 5; opacity: .8; }
+.series[data-series="pdo"] .reference { stroke-dasharray: 8 4 2 4; }
+.line { fill: none; stroke: var(--metric-colour); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.series[data-series="pdo"] .line { stroke-dasharray: 7 5; }
+.point { fill: var(--metric-colour); stroke: var(--hl-card, #0c1628); stroke-width: 1; }
+.point[data-selected="true"] { stroke: var(--hl-foreground, #dce6f5); stroke-width: 2; }
+.chartNote { color: var(--hl-muted-foreground, #94a3b8); font-size: 10px; margin-top: 2px !important; }
+.gameLabel { display: block; margin: 10px 0 5px; color: var(--hl-muted-foreground, #94a3b8); font-size: 11px; }
+.gameSelect { width: 100%; min-width: 0; max-width: 100%; }
+.exactValues { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
+.exactValues section { --metric-colour: #62b5ff; min-width: 0; padding: 10px 12px; border: 1px solid #62b5ff40; border-radius: 8px; background: #62b5ff09; }
+.exactValues section[data-series="pdo"] { --metric-colour: #f5bc62; border-color: #f5bc6240; background: #f5bc6209; }
+.exactValues .valueLabel { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--metric-colour); font-size: 12px; font-weight: 600; }
+.valueLabel i { display: inline-block; width: 16px; border-top: 2px solid currentColor; }
+[data-series="pdo"] .valueLabel i { border-top-style: dashed; }
+.valueLabel small { color: var(--hl-muted-foreground, #a9b7ca); font-size: 10px; font-weight: 400; }
+.exactValues strong { display: block; margin: 5px 0; color: var(--metric-colour); font: 600 26px/1.2 var(--hl-font-mono, Consolas, monospace); overflow-wrap: anywhere; }
+.exactValues .valueContext { display: block; color: var(--hl-muted-foreground, #a9b7ca); font-size: 10px; }
+.help { color: var(--hl-muted-foreground, #a9b7ca); font-size: 11px; margin-top: 12px; border-top: 1px solid var(--hl-border, #26364e); padding-top: 10px; }
+.help summary { cursor: pointer; color: var(--hl-foreground, #dce6f5); }
+.help p { margin-top: 10px !important; line-height: 1.6; }
+.note { color: var(--hl-muted-foreground, #94a3b8); font-size: 10px; line-height: 1.5; margin-top: 12px !important; }
+.updated { color: var(--hl-muted-foreground, #94a3b8); font-size: 9px; margin-top: 12px !important; padding-top: 8px; border-top: 1px solid var(--hl-border, #26364e); overflow-wrap: anywhere; }
+@media (max-width: 400px) { .exactValues section { padding: 8px; } .valueLabel small { flex-basis: 100%; } .exactValues strong { font-size: 23px; } }
+@media (forced-colors: active) { .line, .reference, .sharedReference, .selectionLine { stroke: CanvasText; } .point { fill: Highlight; } .exactValues strong, .exactValues .valueLabel { color: CanvasText; } .chart text { fill: CanvasText; } .exactValues section { border-color: CanvasText; } }

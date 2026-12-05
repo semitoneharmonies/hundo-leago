@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { injuryDetailLines } from '../../shared/playerInjury.js';
+import { PlayerCardContext } from '../players/playerCardContext.js';
 import './DailyPlayerName.css';
 
 const stat = value => Number.isFinite(value) ? value : '—';
 
 export function DailyPlayerName({ player, className = '' }) {
+  const cards = useContext(PlayerCardContext);
   const id = useId();
   const trigger = useRef(null);
   const popup = useRef(null);
@@ -13,6 +15,7 @@ export function DailyPlayerName({ player, className = '' }) {
   const pinned = useRef(false);
   const focused = useRef(false);
   const hovered = useRef(false);
+  const returningFromCard = useRef(false);
   const [open, setOpen] = useState(false);
   const [host, setHost] = useState(null);
   const injured = player.injury?.status === 'injured';
@@ -25,6 +28,7 @@ export function DailyPlayerName({ player, className = '' }) {
 
   function show() {
     clearTimeout(timer.current);
+    if (cards?.isOpen || returningFromCard.current) return;
     // A body portal would be inert and behind an open auction bid dialog.
     setHost(trigger.current.closest('dialog') || document.body);
     setOpen(true);
@@ -43,6 +47,7 @@ export function DailyPlayerName({ player, className = '' }) {
   }
   function pointerLeave(event) {
     if (event.pointerType !== 'mouse') return;
+    if (!cards?.isOpen) returningFromCard.current = false;
     hovered.current = false;
     leave();
   }
@@ -101,16 +106,34 @@ export function DailyPlayerName({ player, className = '' }) {
     <button type="button" ref={trigger}
       className={'hd-player-name-trigger' + (injured ? ' hl-injured-player-name' : '')}
       aria-label={player.name + (injured ? ' — injured' : '')}
+      aria-haspopup={cards ? 'dialog' : undefined}
       aria-describedby={open ? id : undefined}
       onPointerEnter={enter} onPointerLeave={pointerLeave}
-      onFocus={() => { focused.current = true; show(); }}
+      onFocus={() => {
+        focused.current = true;
+        // Closing the modal returns keyboard focus without reopening a tooltip
+        // over the user's next control (including controls in a bid dialog).
+        if (cards?.isOpen || returningFromCard.current) return;
+        show();
+      }}
       onBlur={() => {
         focused.current = false;
+        if (!cards?.isOpen) returningFromCard.current = false;
         if (!pinned.current && !hovered.current) dismiss();
         else leave();
       }}
       onClick={event => {
         event.stopPropagation();
+        if (cards && player.id) {
+          dismiss();
+          hovered.current = false;
+          returningFromCard.current = true;
+          const anchor = event.currentTarget;
+          const bounds = anchor.getBoundingClientRect();
+          cards.open({ context: 'daily', playerId: String(player.id), name: player.name, anchor,
+            x: event.detail ? event.clientX : bounds.right, y: event.detail ? event.clientY : bounds.top });
+          return;
+        }
         if (pinned.current) dismiss();
         else { pinned.current = true; show(); }
       }}>{player.name}</button>

@@ -7,6 +7,7 @@
 }
 .hd-player-name > button.hd-player-name-trigger.hl-injured-player-name { color:#ee999e; -webkit-text-fill-color:currentColor; }
 .hd-player-name > button.hd-player-name-trigger:focus-visible { outline:2px solid #d48bc7; outline-offset:2px; }
+.hd-player-name > button.hd-player-name-trigger[aria-haspopup="dialog"] { cursor:pointer; }
 .hd-player-tooltip {
   position:fixed; z-index:10000; width:310px; box-sizing:border-box; padding:14px;
   border:1px solid #79516f; border-radius:10px; background:#0c1628; color:#dce6f5;

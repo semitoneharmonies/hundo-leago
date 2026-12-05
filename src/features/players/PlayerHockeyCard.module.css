@@ -64,3 +64,27 @@ details[open] .expand::after { content: ' −'; }
 @media (prefers-reduced-transparency: reduce) { .dialog::backdrop { backdrop-filter: none; } }
 .injuryDetails { margin: 0 10px 8px; padding: 8px 10px; border: 1px solid #ee999e66; border-radius: 6px; background: #de58671a; color: var(--hl-foreground); font-size: 12px; overflow-wrap: anywhere; }
 .injuryDetails p { margin: 3px 0; }
+.identity { justify-content: space-between; gap: 10px; }
+.identity > div { min-width: 0; }
+.insightsToggle { flex: 0 0 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 44px; padding: 6px 3px; border: 1px solid var(--hl-border); border-radius: 8px; background: var(--hl-panel); color: #93c5fd; cursor: pointer; }
+.insightsToggle span { font-size: 9px; line-height: 1.25; }
+.insightsToggle:hover { background: var(--hl-muted); color: var(--hl-foreground); }
+.insightsToggle:focus-visible, .analysisBrand button:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 2px; }
+.seasonLabel { margin: 0 12px 8px; color: var(--hl-muted-foreground); font-size: 10px; }
+.dailyValue { margin: 10px; padding: 14px; border: 1px solid var(--hl-border); border-radius: 8px; background: var(--hl-panel); text-align: center; }
+.dailyValue strong { display: block; font-family: var(--hl-font-mono); font-size: 26px; color: #fb923c; }
+.dailyValue span, .dailyValue p { font-size: 11px; color: var(--hl-muted-foreground); }
+.dailyValue p { margin: 12px 0 0; }
+.expandedDialog { display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 8px; width: min(1040px, calc(100vw - 24px)); height: min(680px, 82dvh); overflow: hidden; }
+.expandedDialog:not([open]) { display: none; }
+.expandedDialog > .card { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.analysis { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid #60a5fa26; border-radius: 12px; background: var(--hl-card); overflow: hidden; }
+.analysisBrand { display: flex; align-items: center; gap: 8px; flex-shrink: 0; min-height: 44px; padding: 5px 8px; border-bottom: 1px solid var(--hl-border); background: var(--hl-panel); }
+.analysisSpacer { flex: 1; }
+.analysisBrand button { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 34px; flex-shrink: 0; padding: 5px 7px; border: 1px solid var(--hl-border); border-radius: 7px; background: var(--hl-card); color: var(--hl-foreground); font-size: 11px; cursor: pointer; }
+@media (max-width: 800px) {
+  .expandedDialog { display: flex; flex-direction: column; width: min(570px, calc(100vw - 24px)); height: min(720px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); }
+  .expandedDialog > .card { display: none; }
+  .analysis { flex: 1; }
+}
+@media (pointer: coarse) { .brand button, .analysisBrand button { min-height: 44px; min-width: 44px; } }
