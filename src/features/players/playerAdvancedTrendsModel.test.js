@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { advancedLineSegments, advancedMetricValue, advancedReferenceOffset, advancedTrendModel } from './playerAdvancedTrendsModel.js';
+import { advancedLineSegments, ADVANCED_WINDOWS, advancedReferenceOffset, advancedTrendModel } from './playerAdvancedTrendsModel.js';
 
 function game(index, corsi, pdo, reported = true) {
-  return { gameId: String(index), startsAtMs: index * 1000, advancedStats: reported
+  return { gameId: String(2026020000 + index), startsAtMs: index * 1000, advancedStats: reported
     ? { corsiFor: corsi ?? 0, corsiAgainst: corsi === null ? 0 : 100 - corsi, corsiPercentage: corsi, pdo } : null };
 }
+
+const games = (count, corsi = 50, pdo = 100, offset = 0) =>
+  Array.from({ length: count }, (_, i) => game(i + offset + 1, corsi, pdo));
+const model = (appearances, window = 'season') =>
+  advancedTrendModel({ season: '20262027', games: appearances }, window);
 
 describe('advanced player trend model', () => {
   it('aligns the two references while preserving true zero values and missing data', () => {
@@ -21,52 +26,70 @@ describe('advanced player trend model', () => {
     }
   });
 
-  it('keeps one symmetric padded comparison domain across windows using both season metrics', () => {
-    const games = [game(1, 13, 103), game(2, 50, 100)];
-    const season = advancedTrendModel(games, 'season');
-    expect(season.domains.comparison).toEqual({ min: -40, max: 40 });
-    expect(advancedTrendModel(games, 1).domains.comparison).toEqual(season.domains.comparison);
-    expect(season.rows.map(({ corsi, pdo }) => ({ corsi, pdo }))).toEqual([
-      { corsi: 13, pdo: 103 }, { corsi: 50, pdo: 100 },
-    ]);
-    expect(advancedTrendModel([game(1, 50, 143)], 'season').domains.comparison).toEqual({ min: -45, max: 45 });
+  it('counts full blocks backwards from the newest appearance with a separate whole-range summary', () => {
+    const season = [...games(3, 0, 10), ...games(80, 50, 100, 3)].reverse();
+    const before = structuredClone(season);
+    expect(ADVANCED_WINDOWS).toEqual([20, 40, 60, 'season']);
+    for (const [window, ranges] of [[20, ['64–83']], [40, ['44–63', '64–83']],
+      [60, ['24–43', '44–63', '64–83']], ['season', ['4–23', '24–43', '44–63', '64–83']]]) {
+      const result = model(season, window);
+      expect(result.rows.map(row => row.range)).toEqual(ranges);
+      for (const row of result.rows) expect(row).toMatchObject({ count: 20, corsi: 50, pdo: 100 });
+      expect(result.summary.count).toBe(window === 'season' ? 83 : window);
+      expect(result.remainingGames).toBe(window === 'season' ? 3 : 0);
+    }
+    expect(model(season).summary.corsi).toBeCloseTo(4000 / 83);
+    expect(model(season).summary.pdo).toBeCloseTo(8030 / 83);
+    expect(model(season, 60).summary).toMatchObject({ corsi: 50, pdo: 100 });
+    expect(season).toEqual(before);
   });
 
-  it('includes both PDO extremes and uses at least ten points of space around the reference', () => {
-    expect(advancedTrendModel([game(1, 0, 0), game(2, 100, 200)], 'season').domains.comparison).toEqual({ min: -105, max: 105 });
-    expect(advancedTrendModel([game(1, 49, 101)], 'season').domains.comparison).toEqual({ min: -10, max: 10 });
-    expect(advancedTrendModel([], 'season').domains.comparison).toEqual({ min: -10, max: 10 });
-    expect(advancedTrendModel([game(1, null, null)], 'season').domains.comparison).toEqual({ min: -10, max: 10 });
+  it('pools attempts, averages reported game PDO, counts zeros and keeps missing reports in place', () => {
+    const season = [...games(20, 60, 110), ...games(20, 0, 0, 20)];
+    season[20].advancedStats = { corsiFor: 200, corsiAgainst: 0, corsiPercentage: 100, pdo: 150 };
+    season[21].advancedStats = null;
+    season[22].advancedStats.pdo = null;
+    const result = model(season, 20);
+    expect(result.rows[0]).toMatchObject({ range: '21–40', count: 20, reports: 19, corsiGames: 19,
+      pdoGames: 18, corsiFor: 200, corsiAgainst: 1800, corsi: 10, pdo: 150 / 18 });
+    expect(result.summary).toMatchObject({ corsi: 10, pdo: 150 / 18 });
+    expect(model(season).rows[0]).toMatchObject({ corsi: 60, pdo: 110 });
   });
 
-  it('preserves zero values and breaks lines at every missing metric', () => {
-    expect(advancedMetricValue(game(1, 0, 0), 'corsi')).toBe(0);
-    expect(advancedMetricValue(game(1, 0, 0), 'pdo')).toBe(0);
-    expect(advancedMetricValue(game(2, null, null), 'corsi')).toBeNull();
+  it('uses only regular-season appearances in the supplied NHL season, across calendar years', () => {
+    const season = games(20);
+    season[19].date = '2027-01-07';
+    for (const gameId of ['2025020001', '2026010001', '2026030001', '2027020001']) {
+      season.push({ ...game(21, 0, 0), gameId });
+    }
+    expect(model(season, 60)).toMatchObject({ availableGames: 20, limitedWindow: true,
+      rows: [{ range: '1–20', lastDate: '2027-01-07', corsi: 50, pdo: 100 }] });
+    expect(advancedTrendModel({ season: '20272028', games: season }, 'season').availableGames).toBe(1);
+  });
+
+  it('never plots incomplete blocks or a single available game, and keeps gaps independent', () => {
+    for (const count of [0, 1, 19, 20, 21, 39, 40, 59, 60, 61, 81, 82, 84]) {
+      const result = model(games(count));
+      expect(result.rows).toHaveLength(Math.floor(count / 20));
+      expect(result.summary.count).toBe(count);
+    }
+    const partial = games(20, null, 0);
+    partial[0] = game(1, 50, 100);
+    expect(model(partial, 40).rows[0]).toMatchObject({ corsi: null, corsiGames: 1, pdo: 5 });
+    expect(model(games(20, 0, null)).rows[0]).toMatchObject({ corsi: 0, pdo: null });
     expect(advancedLineSegments([0, null, 40, 60, undefined, NaN, 0])).toEqual([
       [{ index: 0, value: 0 }], [{ index: 2, value: 40 }, { index: 3, value: 60 }], [{ index: 6, value: 0 }],
     ]);
   });
 
-  it('selects actual appearances before assessing each metric and keeps reports separate from defined values', () => {
-    const games = [game(6, 70, 110), game(5, null, null), game(4, 0, 0), game(3, 40, null), game(2, null, null, false), game(1, 60, 200)];
-    const before = structuredClone(games);
-    const model = advancedTrendModel(games, 5);
-    expect(model.rows.map(row => row.game.gameId)).toEqual(['2', '3', '4', '5', '6']);
-    expect(model).toMatchObject({ reportedGames: 4, corsiValues: 3, pdoValues: 2, availableGames: 6, limitedWindow: false });
-    expect(model.rows[2]).toMatchObject({ corsi: 0, pdo: 0 });
-    expect(model.domains.corsi).toEqual({ min: 0, max: 100 });
-    expect(model.domains.pdo).toEqual({ min: 0, max: 200 });
-    expect(advancedTrendModel(games, 2).domains).toEqual(model.domains);
-    expect(games).toEqual(before);
-  });
-
-  it('uses safe baseline scales and honest short-season coverage without fabricated points', () => {
-    const games = [game(1, null, null), game(2, null, null, false)];
-    const model = advancedTrendModel(games, 50);
-    expect(model).toMatchObject({ availableGames: 2, limitedWindow: true, reportedGames: 1, corsiValues: 0, pdoValues: 0 });
-    expect(model.domains.pdo).toEqual({ min: 95, max: 105 });
-    expect(advancedLineSegments(model.rows.map(row => row.pdo))).toEqual([]);
-    expect(advancedTrendModel([], 'season').rows).toEqual([]);
+  it('keeps stable axes across ranges, including extremes, empty seasons and zero denominators', () => {
+    const season = [...games(20, 0, 0), ...games(20, 100, 200, 20)];
+    expect(model(season).domains).toEqual({ corsi: { min: 0, max: 100 }, pdo: { min: 0, max: 200 },
+      comparison: { min: -105, max: 105 } });
+    expect(model(season, 20).domains).toEqual(model(season).domains);
+    for (const data of [[], games(20, null, null), games(20, 49, 101)]) {
+      expect(model(data).domains.comparison).toEqual({ min: -10, max: 10 });
+      expect(model(data).domains.pdo).toEqual({ min: 95, max: 105 });
+    }
   });
 });

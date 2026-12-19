@@ -1,3 +1,24 @@
+import { dateTimeFormatter } from './vancouverTime.js';
+
+// Display only: season identifiers, calendar years and request values stay raw.
+export function formatSeason(value, fallback = "—") {
+  const label = typeof value === "string" ? value.trim()
+    : Number.isSafeInteger(value) ? String(value) : "";
+  if (!label) return fallback;
+  const match = /^(\d{4})(?:(\d{4})|\s*[-–—]\s*(\d{2}|\d{4}))?$/.exec(label);
+  if (!match) return label;
+  const start = Number(match[1]);
+  const end = match[2] || match[3];
+  if (start < 1000 || start >= 9999 || (end && Number(end) !== (end.length === 2 ? (start + 1) % 100 : start + 1))) return label;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+export function formatActivitySummary(item) {
+  if (item.type !== "season_rolled_over" || typeof item.summary !== "string") return item.summary;
+  const match = /^Season (.+) completed; (.+) is now active\.$/.exec(item.summary);
+  return match ? `Season ${formatSeason(match[1])} completed; ${formatSeason(match[2])} is now active.` : item.summary;
+}
+
 export function money(cents) {
   if (!Number.isSafeInteger(cents)) return "—";
   return new Intl.NumberFormat("en-CA", {
@@ -17,7 +38,7 @@ export function dateRange(startMs, endMs) {
   if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs)) {
     return "Dates unavailable";
   }
-  const formatter = new Intl.DateTimeFormat("en-CA", {
+  const formatter = dateTimeFormatter("en-CA", {
     month: "short",
     day: "numeric",
     timeZone: "America/Vancouver",
@@ -49,7 +70,7 @@ export function leagueDateTime(value, timeZone) {
     return "Time unavailable";
   }
   try {
-    const formatted = new Intl.DateTimeFormat("en-CA", {
+    const formatted = dateTimeFormatter("en-CA", {
       year: "numeric",
       month: "short",
       day: "numeric",
@@ -74,7 +95,7 @@ export function shortLeagueDateTime(value, timeZone, includeYear = false) {
     return "Time unavailable";
   }
   try {
-    return new Intl.DateTimeFormat("en-CA", {
+    return dateTimeFormatter("en-CA", {
       ...(includeYear ? { year: "numeric" } : {}),
       month: "short",
       day: "numeric",

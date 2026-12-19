@@ -1,6 +1,9 @@
+import { dateTimeFormatter } from '../../shared/vancouverTime.js';
+import { formatSeason } from '../../shared/hundoFormat.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { canonicalNhlTeam } from '../../shared/nhlTeams.js';
+import { ADVANCED_WINDOWS } from './playerAdvancedTrendsModel.js';
 import { PlayerAdvancedTrends } from './PlayerAdvancedTrends.jsx';
 import { average, formatGameDate, formatInsightNumber as number, gamePage, INSIGHT_METRICS, INSIGHT_WINDOWS,
   metricValue, opponentLabel, trendModel } from './playerInsightsModel.js';
@@ -148,23 +151,44 @@ function ComparisonChart({ model, window }) {
 
 function Trends({ data }) {
   const [window, setWindow] = useState(10);
+  const [advancedWindow, setAdvancedWindow] = useState(20);
+  const [advancedMetric, setAdvancedMetric] = useState('both');
   const [kind, setKind] = useState('form');
   const [stat, setStat] = useState('shotsOnGoal');
   const [selectedGameId, setSelectedGameId] = useState(null);
   const id = useId();
+  const advanced = kind === 'advanced';
+  const ranges = advanced ? ADVANCED_WINDOWS : INSIGHT_WINDOWS;
   const metric = INSIGHT_METRICS.find(item => item.key === (kind === 'stats' ? stat : 'fantasyPoints'));
   const model = trendModel(data.games, window, metric.key);
   const selected = model.rows.find(row => row.game.gameId === selectedGameId) || model.rows.at(-1);
   const difference = model.difference === null ? '—' : `${model.difference > 0 ? '+' : ''}${number(model.difference)}`;
   return <>
-    <div className={styles.range} role="group" aria-label="Games to display">
-      {INSIGHT_WINDOWS.map(value => <button type="button" key={value} aria-pressed={window === value} onClick={() => setWindow(value)}>{value === 'season' ? 'Season' : value}</button>)}
+    <div className={styles.range} role="group" aria-label="Games to display" data-advanced={advanced}>
+      {ranges.map(value => {
+        const label = value === 'season' ? 'Season' : value;
+        const advancedLabel = value === 'season' ? 'Full season' : `Last ${value} games`;
+        return <button type="button" key={value} aria-pressed={(advanced ? advancedWindow : window) === value}
+          aria-label={advanced ? advancedLabel : undefined} onClick={() => advanced ? setAdvancedWindow(value) : setWindow(value)}>
+          {advanced && value !== 'season' ? `Last ${value}` : label}
+        </button>;
+      })}
     </div>
-    <label className={styles.selectLabel} htmlFor={`${id}-view`}>Trend view</label>
-    <select id={`${id}-view`} className={styles.select} value={kind} onChange={event => setKind(event.target.value)}>
-      <option value="form">FP form · games + rolling average</option><option value="stats">Stat trends</option><option value="compare">Recent vs previous</option><option value="advanced">Advanced · 5-on-5</option>
-    </select>
-    {kind === 'advanced' ? <PlayerAdvancedTrends data={data} window={window} /> : <>
+    <div className={advanced ? styles.advancedControls : undefined}>
+      <div>
+        <label className={styles.selectLabel} htmlFor={`${id}-view`}>Trend view</label>
+        <select id={`${id}-view`} className={styles.select} value={kind} onChange={event => setKind(event.target.value)}>
+          <option value="form">FP form · games + rolling average</option><option value="stats">Stat trends</option><option value="compare">Recent vs previous</option><option value="advanced">Advanced · 5-on-5</option>
+        </select>
+      </div>
+      {advanced && <div>
+        <label className={styles.selectLabel} htmlFor={`${id}-metric`}>Advanced metric</label>
+        <select id={`${id}-metric`} className={styles.select} value={advancedMetric} onChange={event => setAdvancedMetric(event.target.value)}>
+          <option value="both">Both</option><option value="corsi">Corsi · CF%</option><option value="pdo">Avg. PDO</option>
+        </select>
+      </div>}
+    </div>
+    {advanced ? <PlayerAdvancedTrends data={data} window={advancedWindow} metric={advancedMetric} /> : <>
     {kind === 'stats' && <div className={styles.statControl}><label htmlFor={`${id}-stat`}>Statistic</label><select id={`${id}-stat`} value={stat} onChange={event => setStat(event.target.value)}>
       {INSIGHT_METRICS.filter(item => item.key !== 'fantasyPoints').map(item => <option value={item.key} key={item.key}>{item.label}</option>)}
     </select></div>}
@@ -202,7 +226,7 @@ function PlayerInsightsView({ data, isPending = false, error = null, onRetry, pl
   else if (!complete) content = <div className={styles.message}><p role="status">{data?.coverage?.message || 'Complete game-by-game statistics are not available yet.'}</p><p>Trends will appear when all completed appearances are available.</p>{onRetry && <button type="button" onClick={onRetry}>Check again</button>}</div>;
   else if (!data.games.length) content = <p className={styles.message}>No completed appearances are recorded for this season.</p>;
   else content = tab === 'games' ? <GameLog data={data} opponent={opponent} onOpponentChange={setOpponent} /> : <Trends data={data} />;
-  const season = data?.season ? `${data.season.slice(0, 4)}–${data.season.slice(6)}` : 'Season to date';
+  const season = formatSeason(data?.season, 'Season to date');
   return <section className={styles.panel} aria-label={`${playerName} game log and trends`}>
     <header className={styles.header}><div><h3>{playerName}</h3><p>{season}{data?.scoring?.label ? ` · ${data.scoring.label}` : ''}</p></div>
       {onBack && <button type="button" onClick={onBack} aria-label="Back to player card"><ArrowLeft size={16} aria-hidden="true" /><span>Card</span></button>}
@@ -218,7 +242,7 @@ function PlayerInsightsView({ data, isPending = false, error = null, onRetry, pl
         }}>{key === 'games' ? 'Games' : 'Trends'}</button>)}
     </div>
     <div id={`${id}-body`} className={styles.body} role="tabpanel" aria-labelledby={`${id}-${tab}-tab`} tabIndex={0}>{content}</div>
-    {data?.sourceUpdatedAtMs != null && <footer className={styles.footer}>Stats updated {new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: data.timeZone }).format(data.sourceUpdatedAtMs)} · {data.timeZone}</footer>}
+    {data?.sourceUpdatedAtMs != null && <footer className={styles.footer}>Stats updated {dateTimeFormatter('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: data.timeZone }).format(data.sourceUpdatedAtMs)} · {data.timeZone}</footer>}
   </section>;
 }
 

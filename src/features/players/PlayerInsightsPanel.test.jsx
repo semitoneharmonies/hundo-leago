@@ -9,36 +9,42 @@ function setup(data = createPlayerInsightsFixture(), props = {}) {
 }
 
 function advancedFixture() {
-  const data = createPlayerInsightsFixture({ count: 6 });
-  const values = [[0, 0], [null, null], [60, 110], [50, 100], [40, null], [70, 105]];
+  const data = createPlayerInsightsFixture({ count: 83 });
+  // Newest first. Three early games contribute only to the full-season totals.
+  const values = [[0, 0], [60, 110], [40, null], [50, 100], [100, 200]];
   data.games.forEach((game, index) => {
-    const [corsi, pdo] = values[index];
+    const [corsi, pdo] = values[Math.floor(index / 20)];
     game.advancedStats = index === 1 ? null : { corsiFor: corsi, corsiAgainst: 100 - corsi,
       corsiPercentage: corsi, pdo, onIceShootingPercentage: pdo === null ? null : pdo / 2,
       onIceSavePercentage: pdo === null ? null : pdo / 2, sourceUpdatedAtMs: data.sourceUpdatedAtMs };
   });
-  data.advancedCoverage = { scope: 'player-on-ice', strength: '5v5', status: 'partial', expectedGames: 6,
-    availableGames: 5, sourceUpdatedAtMs: data.sourceUpdatedAtMs, message: 'One report is unavailable.' };
+  data.advancedCoverage = { ...data.advancedCoverage, status: 'partial', availableGames: 82,
+    sourceUpdatedAtMs: data.sourceUpdatedAtMs, message: 'One report is unavailable.' };
   return data;
 }
 
 describe('shared player insights panel', () => {
-  it('overlays Corsi and PDO around one shared reference with actual values and independent missing-value gaps', async () => {
-    const { user, container } = setup(advancedFixture());
+  it('formats the NHL season key without changing the returned insight data', () => {
+    const data = createPlayerInsightsFixture(), before = structuredClone(data);
+    setup(data);
+    expect(screen.getByText(/^2026-27/)).toBeVisible();
+    expect(data).toEqual(before);
+  });
+  it('overlays 20-game blocks around one reference and keeps missing PDO distinct from zero', async () => {
+    const { user } = setup(advancedFixture());
     await user.click(screen.getByRole('tab', { name: 'Trends' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Trend view' }), 'advanced');
     expect(screen.getByRole('combobox', { name: 'Advanced metric' })).toHaveValue('both');
-    expect(screen.getByText(/Player on-ice, 5-on-5/)).toBeVisible();
-    const combined = screen.getByRole('img', { name: /Corsi and PDO per game/ });
-    expect(combined).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Last 20 games' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('region', { name: 'Selected Corsi' })).toHaveTextContent('0.00%');
+    expect(screen.getByRole('region', { name: 'Selected average game PDO' })).toHaveTextContent('0.00');
+    expect(screen.getByRole('img').querySelectorAll('circle')).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Full season' }));
+    const combined = screen.getByRole('img', { name: /Corsi.*PDO.*player on-ice, 5-on-5/i });
     expect(screen.getAllByRole('img')).toHaveLength(1);
     expect(screen.getByText('Corsi 50% · PDO 100')).toBeVisible();
-    expect(screen.getByText('Percentage points above / below reference.')).toBeVisible();
-    expect(screen.queryByText(/left axis|right axis/)).not.toBeInTheDocument();
     expect(screen.getByText('One report is unavailable.')).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Selected game Corsi' })).toHaveTextContent('0.00%');
-    expect(screen.getByRole('region', { name: 'Selected game PDO' })).toHaveTextContent('0.00');
-    expect(container.querySelector('[data-metric="both"]')).toContainElement(combined);
     const corsi = combined.querySelector('[data-series="corsi"]'), pdo = combined.querySelector('[data-series="pdo"]');
     expect(corsi).toHaveAttribute('data-scale', 'reference-offset');
     expect(pdo).toHaveAttribute('data-scale', 'reference-offset');
@@ -47,47 +53,73 @@ describe('shared player insights panel', () => {
     expect(corsi.querySelector('circle[data-value="50"]')).toHaveAttribute('cy', reference.getAttribute('y1'));
     expect(pdo.querySelector('circle[data-value="100"]')).toHaveAttribute('cy', reference.getAttribute('y1'));
     expect(corsi.querySelector('circle[data-value="60"]').getAttribute('cy')).toBe(pdo.querySelector('circle[data-value="110"]').getAttribute('cy'));
-    expect(corsi.querySelectorAll('circle')).toHaveLength(5);
-    expect(pdo.querySelectorAll('circle')).toHaveLength(4);
-    expect(corsi.querySelectorAll('[data-segment]')).toHaveLength(2);
-    expect(pdo.querySelectorAll('[data-segment]')).toHaveLength(3);
-    expect(corsi.querySelector('circle[data-value="0"]')).toBeInTheDocument();
-    expect(pdo.querySelector('circle[data-value="0"]')).toBeInTheDocument();
+    expect(corsi.querySelectorAll('circle')).toHaveLength(4);
+    expect(pdo.querySelectorAll('circle')).toHaveLength(3);
+    expect(corsi.querySelector('circle[data-block="64–83"]')).toHaveAttribute('data-value', '0');
+    expect(pdo.querySelector('circle[data-block="64–83"]')).toHaveAttribute('data-value', '0');
+    expect(pdo.querySelector('circle[data-block="24–43"]')).toBeNull();
     for (const point of pdo.querySelectorAll('circle')) {
-      const sameGame = corsi.querySelector(`circle[data-game-id="${point.dataset.gameId}"]`);
-      expect(sameGame.getAttribute('cx')).toBe(point.getAttribute('cx'));
+      const sameBlock = corsi.querySelector(`circle[data-block="${point.dataset.block}"]`);
+      expect(sameBlock.getAttribute('cx')).toBe(point.getAttribute('cx'));
     }
-    const corsiMaximum = corsi.querySelector('circle[data-value="70"]');
-    const pdoNearMaximum = pdo.querySelector('circle[data-value="105"]');
-    expect(corsiMaximum.getAttribute('cy')).not.toBe(pdoNearMaximum.getAttribute('cy'));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Advanced game details' }), advancedFixture().games[2].gameId);
-    expect(screen.getByRole('region', { name: 'Selected game Corsi' })).toHaveTextContent('60.00%');
-    expect(screen.getByRole('region', { name: 'Selected game Corsi' })).toHaveTextContent('10.00 pts above 50%');
-    expect(screen.getByRole('region', { name: 'Selected game PDO' })).toHaveTextContent('110.00');
-    expect(screen.getByRole('region', { name: 'Selected game PDO' })).toHaveTextContent('10.00 pts above 100');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Advanced game details' }), advancedFixture().games[1].gameId);
-    expect(screen.getByRole('region', { name: 'Selected game Corsi' })).toHaveTextContent('Not available');
-    expect(screen.getByRole('region', { name: 'Selected game PDO' })).toHaveTextContent('Not available');
-    expect(screen.queryByText('Season average')).not.toBeInTheDocument();
+
+    const inspect = screen.getByRole('combobox', { name: 'Inspect games' });
+    expect(inspect).toHaveValue('summary');
+    expect([...inspect.options].map(option => option.value)).toEqual(['summary', '64–83', '44–63', '24–43', '4–23']);
+    // 3,300 attempts for out of 8,200. Only 62 games report a defined PDO (sum 4,800).
+    expect(screen.getByRole('region', { name: 'Selected Corsi' })).toHaveTextContent('40.24%');
+    expect(screen.getByRole('region', { name: 'Selected average game PDO' })).toHaveTextContent('77.42');
+    await user.selectOptions(inspect, '44–63');
+    expect(inspect).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Selected Corsi' })).toHaveTextContent('60.00%');
+    expect(screen.getByRole('region', { name: 'Selected average game PDO' })).toHaveTextContent('110.00');
+    await user.selectOptions(inspect, '24–43');
+    expect(screen.getByRole('region', { name: 'Selected Corsi' })).toHaveTextContent('40.00%');
+    expect(screen.getByRole('region', { name: 'Selected average game PDO' })).toHaveTextContent('Not available');
     expect(screen.queryByText('5-game average')).not.toBeInTheDocument();
   });
 
-  it('applies existing appearance windows to advanced charts and supports either metric separately', async () => {
-    const { user, container } = setup(advancedFixture());
+  it('keeps advanced ranges independent from FP and supports either metric separately', async () => {
+    const { user, container } = setup(createPlayerInsightsFixture({ count: 80 }));
+    await user.click(screen.getByRole('tab', { name: 'Trends' }));
+    await user.click(screen.getByRole('button', { name: '15', exact: true }));
+    const view = screen.getByRole('combobox', { name: 'Trend view' });
+    await user.selectOptions(view, 'advanced');
+    expect(screen.queryByRole('button', { name: '15', exact: true })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Last 20 games' })).toHaveAttribute('aria-pressed', 'true');
+    for (const [name, blocks] of [['Last 40 games', 2], ['Last 60 games', 3], ['Full season', 4], ['Last 20 games', 1]]) {
+      const range = screen.getByRole('button', { name });
+      await user.click(range);
+      expect(range).toHaveFocus();
+      expect(range).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('img').querySelectorAll('circle')).toHaveLength(blocks * 2);
+    }
+    const metric = screen.getByRole('combobox', { name: 'Advanced metric' });
+    await user.selectOptions(metric, 'pdo');
+    expect(metric).toHaveFocus();
+    expect(screen.getByRole('img', { name: /Avg\. game PDO/ })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Selected Corsi' })).not.toBeInTheDocument();
+    await user.selectOptions(metric, 'corsi');
+    expect(screen.getByRole('img', { name: /Corsi/ })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Selected average game PDO' })).not.toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+    await user.selectOptions(view, 'form');
+    expect(screen.getByRole('button', { name: '15', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('5-game average')).toBeVisible();
+  });
+
+  it('never completes a short season with a prior-season game, including in the full-season view', async () => {
+    const data = createPlayerInsightsFixture({ count: 20 });
+    data.games.at(-1).gameId = '2025020001';
+    const { user, rerender } = setup(data);
     await user.click(screen.getByRole('tab', { name: 'Trends' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Trend view' }), 'advanced');
-    await user.click(screen.getByRole('button', { name: '5', exact: true }));
-    expect(screen.getByText('Last 5 · 5 appearances · Reports 4/5')).toBeVisible();
-    expect(container.querySelector('svg [data-series="corsi"]').querySelectorAll('circle')).toHaveLength(4);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Advanced metric' }), 'pdo');
-    expect(screen.getByRole('combobox', { name: 'Advanced metric' })).toHaveFocus();
-    expect(screen.queryByRole('img', { name: /Corsi · CF% per game/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /PDO per game/ })).toBeVisible();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Advanced metric' }), 'corsi');
-    expect(screen.queryByRole('img', { name: /PDO per game/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '50', exact: true }));
-    expect(screen.getByText('Last 50 · 6 appearances available · Reports 5/6')).toBeVisible();
-    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+    expect(screen.getByRole('status')).toHaveTextContent(/20 games/);
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Full season' }));
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    rerender(<PlayerInsightsPanel data={createPlayerInsightsFixture({ count: 20 })} />);
+    expect(screen.getByRole('img').querySelectorAll('circle')).toHaveLength(2);
   });
 
   it('keeps old or unavailable advanced data isolated from working fantasy-point trends', async () => {
@@ -107,18 +139,17 @@ describe('shared player insights panel', () => {
   });
 
   it('distinguishes complete reports with undefined metrics and labels their own oldest update time', async () => {
-    const data = advancedFixture();
+    const data = createPlayerInsightsFixture({ count: 20 });
     const oldestCapture = Date.parse('2026-10-01T12:00:00Z');
     data.games.forEach(game => { game.advancedStats = { corsiFor: 0, corsiAgainst: 0, corsiPercentage: null,
       onIceShootingPercentage: null, onIceSavePercentage: null, pdo: null, sourceUpdatedAtMs: oldestCapture }; });
-    data.advancedCoverage = { ...data.advancedCoverage, status: 'complete', availableGames: 6, message: null, sourceUpdatedAtMs: oldestCapture };
+    data.advancedCoverage = { ...data.advancedCoverage, sourceUpdatedAtMs: oldestCapture };
     const { user } = setup(data);
     await user.click(screen.getByRole('tab', { name: 'Trends' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Trend view' }), 'advanced');
-    expect(screen.getByText('Last 10 · 6 appearances available · Reports 6/6')).toBeVisible();
-    expect(screen.getByText('CF% 0/6 · PDO 0/6 values')).toBeVisible();
-    expect(screen.getByText('No metric values available in these appearances.')).toBeVisible();
-    expect(screen.getByRole('img', { name: /Corsi and PDO per game/ }).querySelectorAll('circle')).toHaveLength(0);
+    expect(screen.getByRole('region', { name: 'Selected Corsi' })).toHaveTextContent('Not available');
+    expect(screen.getByRole('region', { name: 'Selected average game PDO' })).toHaveTextContent('Not available');
+    expect(screen.getByRole('img').querySelectorAll('circle')).toHaveLength(0);
     const updated = screen.getByText(/5-on-5 data updated/);
     expect(updated).toHaveTextContent('America/Vancouver');
     expect(updated.querySelector('time')).toHaveAttribute('datetime', '2026-10-01T12:00:00.000Z');

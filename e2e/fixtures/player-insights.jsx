@@ -7,8 +7,8 @@ import { DailyPlayerName } from '../../src/features/daily/DailyPlayerName.jsx';
 import { createPlayerInsightsFixture } from '../../src/test/playerInsightsFixture.js';
 import '../../src/index.css';
 
-const fixture = createPlayerInsightsFixture();
 const parameters = new URLSearchParams(location.search);
+const fixture = createPlayerInsightsFixture(parameters.has('advanced-season') ? 83 : 25);
 let failOnce = parameters.has('error');
 window.playerInsightRequests = [];
 const client = { async request(path, options = {}) {
