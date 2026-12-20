@@ -98,11 +98,11 @@ function teamWorkspace(teamId) {
       complete: true,
       issues: [],
     },
-    draftPicks: [],
+    draftPicks: teamId === teamB ? [{ id: correctionId, version: 1, targetSeason: { id: seasonId, label: "2027-28" }, round: 2, position: 1, originalTeam: { id: teamB, name: "Other Team" } }] : [],
     tradeAssets: {
       contracts: [{ id: assetId, label: "Trade Player · $5.00 AAV · 2y" }],
       prospects: [],
-      draftPicks: [],
+      draftPicks: teamId === teamB ? [{ id: correctionId, label: "2027-28 Round 2" }] : [],
       retentions: [],
       buyouts: teamId === teamA ? [{
         id: correctionId,
@@ -112,6 +112,7 @@ function teamWorkspace(teamId) {
         remainingYears: 3,
       }] : [],
       futureConsiderations: [],
+      deadCap: { baseSeasonId: seasonId, years: [seasonId, assetId, correctionId].map((id, index) => ({ seasonId: id, seasonLabel: `${2026 + index}-${27 + index}`, seasonOrder: index + 1, amountCents: teamId === teamA ? 125 : 0 })) },
     },
   };
 }
@@ -175,10 +176,10 @@ describe("M5-11 authenticated transaction pages", () => {
     renderPage(`/leagues/${leagueId}/trades`, "/leagues/:leagueId/trades", <TradesPage />, fetchImpl);
     await waitFor(() => expect(fetchImpl.mock.calls.filter(([url]) => url.endsWith("/roster"))).toHaveLength(2));
     expect(screen.getByText("Loading trades…")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "New trade proposal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Proposing team sends" })).not.toBeInTheDocument();
     expect(screen.queryByText("No proposals in this view.")).not.toBeInTheDocument();
     await act(async () => releaseWorkspaces());
-    expect(await screen.findByRole("heading", { name: "New trade proposal" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Proposing team sends" })).toBeInTheDocument();
     expect(screen.getByText("No proposals in this view.")).toBeInTheDocument();
     expect(screen.queryByText("Loading trades…")).not.toBeInTheDocument();
     if (failWorkspace) expect(await screen.findByText("The trade block could not be loaded.")).toBeInTheDocument();
@@ -208,8 +209,8 @@ describe("M5-11 authenticated transaction pages", () => {
           createdAtMs: 1, expiresAtMs: 99, tradeDeadlineAtMs: null, effectiveDeadlineAtMs: 99,
           respondedAtMs: completed ? 2 : null, completedAtMs: completed ? 2 : null,
           commissionerCompletionReference: null, version: completed ? 2 : 1,
-          assets: [{ id: assetId, type: "future_consideration_instruction", sourceTeamId: teamB,
-            snapshot: { type: "future_consideration_instruction", description: "Approved consideration" } }],
+          assets: [{ id: assetId, type: "draft_pick", sourceTeamId: teamB, destinationTeamId: teamA,
+            snapshot: { type: "draft_pick", id: correctionId, targetSeasonLabel: "2027-28", roundNumber: 2 } }],
           history: [{ id: assetId, actorUserId: "user-2", type: "proposal_created", reason: null, metadata: {}, occurredAtMs: 1 }],
         },
       });
@@ -244,12 +245,13 @@ describe("M5-11 authenticated transaction pages", () => {
     if (action === "approve") {
       await view.user.click(await screen.findByRole("button", { name: "Preview commissioner approval" }));
     }
-    const confirm = await screen.findByRole("button", { name: action === "approve" ? "Approve and complete trade" : "Confirm" });
+    const confirm = await screen.findByRole("button", { name: action === "approve" ? "Approve and complete trade" : "Accept" });
     await waitFor(() => expect(confirm).toBeEnabled());
     await waitFor(() => expect(workspaceReads).toEqual({ [teamA]: 1, [teamB]: 1 }));
     await view.user.click(confirm);
-    await screen.findByText("Accepted");
-    const summary = screen.getByRole("heading", { name: "Salary cap impact" }).closest("section");
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Managed Team: Accepted")).toBeInTheDocument();
+    const summary = screen.getByRole("heading", { name: "Trade impact" }).closest("section");
     await waitFor(() => {
       expect(within(summary).getByText("$10.25")).toBeInTheDocument();
       expect(within(summary).getByText("$3.50")).toBeInTheDocument();
@@ -297,10 +299,10 @@ describe("M5-11 authenticated transaction pages", () => {
     });
     const view = renderPage(`/leagues/${leagueId}/auctions`, "/leagues/:leagueId/auctions", <AuctionsPage />, fetchImpl);
     expect(await screen.findByRole("heading", { name: "Auction Player (F)" })).toBeInTheDocument();
-    expect(screen.getByText(/Your sealed bid: \$5\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Your sealed bid: \$2\.50 AAV/)).toBeInTheDocument();
     expect(screen.getByText(/Participants: Managed Team, Other Team/)).toBeInTheDocument();
-    const dollarInputs = screen.getAllByLabelText("Total value (dollars)");
-    expect(dollarInputs[1]).toHaveValue(5);
+    const dollarInputs = screen.getAllByLabelText("AAV (dollars per year)");
+    expect(dollarInputs[1]).toHaveValue(2.5);
     expect(screen.queryByText(/value \(cents\)/i)).not.toBeInTheDocument();
     await view.user.clear(dollarInputs[1]);
     await view.user.type(dollarInputs[1], "6");
@@ -308,7 +310,7 @@ describe("M5-11 authenticated transaction pages", () => {
     await waitFor(() => {
       expect(bidBody).toMatchObject({
         teamId: teamA,
-        totalValueCents: 600,
+        totalValueCents: 1200,
         termYears: 2,
       });
     });
@@ -354,7 +356,7 @@ describe("M5-11 authenticated transaction pages", () => {
     expect(screen.queryByText("Player ID")).not.toBeInTheDocument();
     await view.user.type(playerInput, "fixture");
     await view.user.click(await screen.findByRole("option", { name: /Fixture Player/ }));
-    const dollars = screen.getByLabelText("Total value (dollars)");
+    const dollars = screen.getByLabelText("AAV (dollars per year)");
     await view.user.clear(dollars);
     await view.user.type(dollars, "4.25");
     await view.user.click(screen.getByRole("button", { name: "Start auction" }));
@@ -377,10 +379,11 @@ describe("M5-11 authenticated transaction pages", () => {
       throw new Error(`Unexpected request: ${path}`);
     });
     renderPage(`/leagues/${leagueId}/trades`, "/leagues/:leagueId/trades", <TradesPage />, fetchImpl);
-    expect(await screen.findByRole("heading", { name: "New trade proposal" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Proposing team sends" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Trade block" })).toBeInTheDocument();
-    expect(screen.getAllByRole("option", { name: "Player" })).toHaveLength(2);
-    expect(screen.queryByRole("option", { name: "Retention" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Proposing team sends" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Receiving team sends" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Receiving team" })).toHaveValue("");
     expect(screen.getByText("No proposals in this view.")).toBeInTheDocument();
   });
 
@@ -405,7 +408,7 @@ describe("M5-11 authenticated transaction pages", () => {
       )
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "New trade proposal" })
+      screen.queryByRole("region", { name: "Proposing team sends" })
     ).not.toBeInTheDocument();
   });
 
@@ -461,26 +464,14 @@ describe("M5-11 authenticated transaction pages", () => {
       fetchImpl
     );
 
-    await screen.findAllByRole("option", { name: /Trade Player/ });
-    expect(screen.getByRole("combobox", { name: "Proposing team" })).toHaveValue(
-      teamA
-    );
-    expect(screen.getByRole("combobox", { name: "Receiving team" })).toHaveValue(
-      teamB
-    );
-    expect(
-      screen.getByRole("combobox", {
-        name: "Proposing team sends asset 1",
-      })
-    ).toHaveValue("");
-    expect(
-      screen.getByRole("combobox", {
-        name: "Receiving team sends asset 1",
-      })
-    ).toHaveValue(`contract:${assetId}`);
+    await screen.findByRole("region", { name: "Receiving team sends" });
+    expect(within(screen.getByRole("region", { name: "Proposing team sends" })).getByRole("heading", { name: "Managed Team" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Receiving team sends" })).getByRole("heading", { name: "Other Team" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Proposing team sends" })).queryAllByRole("article")).toHaveLength(0);
+    await waitFor(() => expect(screen.getByRole("region", { name: "Receiving team sends" })).toHaveTextContent("Trade Player"));
   });
 
-  it("adds optional retention to a contract and uses notes for Future Considerations", async () => {
+  it("adds optional retention to a contract for a draft-pick exchange", async () => {
     let submitted = null;
     const fetchImpl = baseFetch((path, options) => {
       if (path === `/api/v1/leagues/${leagueId}/trades`) {
@@ -499,57 +490,33 @@ describe("M5-11 authenticated transaction pages", () => {
       fetchImpl
     );
 
-    await screen.findByRole("heading", { name: "New trade proposal" });
-    await screen.findAllByRole("option", { name: /Trade Player/ });
-    await view.user.selectOptions(
-      screen.getByRole("combobox", {
-        name: "Proposing team sends asset 1",
-      }),
-      `contract:${assetId}`
-    );
+    await screen.findByRole("region", { name: "Proposing team sends" });
+    await view.user.click(await screen.findByRole("button", { name: "Add Trade Player to trade" }));
+    await view.user.selectOptions(screen.getByRole("combobox", { name: "Receiving team" }), teamB);
+    await view.user.clear(screen.getByRole("spinbutton", { name: "Retained salary for Trade Player" }));
     await view.user.type(
       screen.getByRole("spinbutton", {
-        name: "Proposing team sends asset 1 retained AAV dollars",
+        name: "Retained salary for Trade Player",
       }),
       "1.25"
     );
-    await view.user.selectOptions(
-      screen.getByRole("combobox", {
-        name: "Receiving team sends asset 1 type",
-      }),
-      "future_considerations"
-    );
-    expect(
-      screen.queryByRole("combobox", {
-        name: "Receiving team sends asset 1 Future Considerations kind",
-      })
-    ).not.toBeInTheDocument();
-    await view.user.type(
-      screen.getByRole("textbox", {
-        name: "Receiving team sends asset 1 notes",
-      }),
-      "Conditional 2027 consideration"
-    );
-    const capSummary = screen
-      .getByRole("heading", { name: "Salary cap impact" })
-      .closest("section");
+    const otherRoster = within(await screen.findByRole("region", { name: "Other Team roster" }));
+    await view.user.click(otherRoster.getByRole("button", { name: /^Add 2027-28 Round 2/ }));
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    const capSummary = screen.getByRole("region", { name: "Trade impact" });
     const managedCap = within(capSummary)
       .getByText("Managed Team")
       .closest("article");
     const otherCap = within(capSummary)
       .getByText("Other Team")
       .closest("article");
-    expect(managedCap).toHaveTextContent("Current cap$6.25");
-    expect(managedCap).toHaveTextContent("Change−$3.75");
-    expect(managedCap).toHaveTextContent("Projected cap$2.50");
-    expect(otherCap).toHaveTextContent("Current cap$0.00");
-    expect(otherCap).toHaveTextContent("Change+$3.75");
-    expect(otherCap).toHaveTextContent("Projected cap$3.75");
+    expect(managedCap).toHaveTextContent("Salary cap$6.25−$3.75$2.50");
+    expect(otherCap).toHaveTextContent("Salary cap$0.00+$3.75$3.75");
     await view.user.click(
       screen.getByRole("button", { name: "Preview trade" })
     );
-    await waitFor(() => expect(screen.getByRole("button", { name: "Submit trade" })).toBeEnabled());
-    await view.user.click(screen.getByRole("button", { name: "Submit trade" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send trade" })).toBeEnabled());
+    await view.user.click(screen.getByRole("button", { name: "Send trade" }));
 
     await waitFor(() => {
       expect(submitted).toEqual({
@@ -565,15 +532,15 @@ describe("M5-11 authenticated transaction pages", () => {
         ],
         receivingAssets: [
           {
-            type: "future_consideration_instruction",
-            description: "Conditional 2027 consideration",
+            type: "draft_pick",
+            draftPickId: correctionId,
           },
         ],
       });
     });
   });
 
-  it("identifies the exact buyout obligation and transfers its full remaining schedule", async () => {
+  it("selects pooled dead cap by amount and remaining term without player names", async () => {
     let submitted = null;
     const fetchImpl = baseFetch((path, options) => {
       if (path === `/api/v1/leagues/${leagueId}/trades`) {
@@ -592,57 +559,36 @@ describe("M5-11 authenticated transaction pages", () => {
       fetchImpl
     );
 
-    await screen.findByRole("heading", { name: "New trade proposal" });
-    await view.user.selectOptions(
-      screen.getByRole("combobox", {
-        name: "Proposing team sends asset 1 type",
-      }),
-      "buyout_obligation"
-    );
-    await view.user.selectOptions(
-      screen.getByRole("combobox", {
-        name: "Proposing team sends asset 1",
-      }),
-      correctionId
-    );
-    expect(
-      screen.getByText(
-        (_, node) =>
-          node?.tagName === "P" &&
-          node.textContent.includes(
-            "Bought Out Player buyout · $1.25 AAV · 3 seasons remaining"
-          )
-      )
-    ).toBeInTheDocument();
-    await view.user.selectOptions(
-      screen.getByRole("combobox", {
-        name: "Receiving team sends asset 1 type",
-      }),
-      "future_considerations"
-    );
-    await view.user.type(
-      screen.getByRole("textbox", {
-        name: "Receiving team sends asset 1 notes",
-      }),
-      "Completes the obligation-only trade"
-    );
+    await screen.findByRole("region", { name: "Proposing team sends" });
+    const managedRoster = within(await screen.findByRole("region", { name: "Managed Team roster" }));
+    await view.user.selectOptions(screen.getByRole("combobox", { name: "Receiving team" }), teamB);
+    await view.user.click(managedRoster.getByRole("button", { name: /^Dead cap/ }));
+    await view.user.clear(managedRoster.getByLabelText("New dead cap amount per year"));
+    await view.user.type(managedRoster.getByLabelText("New dead cap amount per year"), "1.25");
+    await view.user.click(managedRoster.getByRole("button", { name: "3 years", exact: true }));
+    await view.user.click(managedRoster.getByRole("button", { name: "Add dead cap", exact: true }));
+    const buyoutCard = within(screen.getByRole("region", { name: "Proposing team sends" })).getByRole("article", { name: "Dead cap" });
+    expect(buyoutCard).toHaveTextContent("$1.25");
+    expect(within(buyoutCard).getByRole("group", { name: "Contract details" })).toHaveTextContent("$1.25 × 3");
+    expect(buyoutCard).not.toHaveTextContent(/obligation|Bought Out Player/);
+    const otherRoster = within(screen.getByRole("region", { name: "Other Team roster" }));
+    await view.user.click(otherRoster.getByRole("button", { name: /^Add 2027-28 Round 2/ }));
     await view.user.click(
       screen.getByRole("button", { name: "Preview trade" })
     );
-    await waitFor(() => expect(screen.getByRole("button", { name: "Submit trade" })).toBeEnabled());
-    await view.user.click(screen.getByRole("button", { name: "Submit trade" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send trade" })).toBeEnabled());
+    await view.user.click(screen.getByRole("button", { name: "Send trade" }));
 
     await waitFor(() => {
       expect(submitted?.proposingAssets).toEqual([
         {
-          type: "buyout_obligation",
-          buyoutObligationId: correctionId,
+          type: "dead_cap", annualAmountCents: 125, termYears: 3, baseSeasonId: seasonId,
         },
       ]);
     });
   });
 
-  it("automatically previews authoritative cap totals without accepting until Confirm", async () => {
+  it("automatically previews authoritative cap totals without accepting until Accept", async () => {
     let accepted = 0;
     const fetchImpl = baseFetch((path, options) => {
       if (path.endsWith("/accept") && options.method === "POST") { accepted += 1; return envelope({ code: "TRADE_ACCEPTED" }); }
@@ -685,22 +631,21 @@ describe("M5-11 authenticated transaction pages", () => {
       throw new Error(`Unexpected request: ${path}`);
     });
     const view = renderPage(`/leagues/${leagueId}/trades/${tradeId}`, "/leagues/:leagueId/trades/:tradeId", <TradeDetailPage />, fetchImpl);
-    expect(await screen.findByText(
-      "This trade would leave at least one roster generally illegal."
-    )).toBeInTheDocument();
-    expect(screen.getByText("Salary cap exceeded: $101.00 used against a $100.00 cap.")).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: "Managed Team roster warnings" }))
+      .toHaveTextContent("Cap $101/$100");
+    expect(screen.getByText("Cap $101/$100")).toBeInTheDocument();
     const capSummary = screen
-      .getByRole("heading", { name: "Salary cap impact" })
+      .getByRole("heading", { name: "Trade impact" })
       .closest("section");
     expect(within(capSummary).getByText("+$1.00")).toBeInTheDocument();
     expect(within(capSummary).getByText("−$2.50")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Preview acceptance" })).not.toBeInTheDocument();
     expect(fetchImpl.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);
-    await view.user.click(screen.getByRole("button", { name: "Confirm" }));
+    await view.user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(accepted).toBe(1));
   });
 
-  it("disables Confirm after a failed automatic preview and allows a read-only retry", async () => {
+  it("disables Accept after a failed automatic preview and allows a read-only retry", async () => {
     let accepted = 0;
     let previewAttempts = 0;
     const fetchImpl = baseFetch((path, options) => {
@@ -746,21 +691,20 @@ describe("M5-11 authenticated transaction pages", () => {
     });
     const view = renderPage(`/leagues/${leagueId}/trades/${tradeId}`, "/leagues/:leagueId/trades/:tradeId", <TradeDetailPage />, fetchImpl);
     await screen.findByRole("button", { name: "Retry preview" });
-    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
     expect(accepted).toBe(0);
     await view.user.click(screen.getByRole("button", { name: "Retry preview" }));
-    expect(await screen.findByText(
-      "This trade would leave at least one roster generally illegal."
-    )).toBeInTheDocument();
-    expect(screen.getByText("Salary cap exceeded: $101.00 used against a $100.00 cap.")).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: "Managed Team roster warnings" }))
+      .toHaveTextContent("Cap $101/$100");
+    expect(screen.getByText("Cap $101/$100")).toBeInTheDocument();
     const capSummary = screen
-      .getByRole("heading", { name: "Salary cap impact" })
+      .getByRole("heading", { name: "Trade impact" })
       .closest("section");
     expect(within(capSummary).getByText("+$1.00")).toBeInTheDocument();
     expect(within(capSummary).getByText("−$2.50")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Preview acceptance" })).not.toBeInTheDocument();
     expect(fetchImpl.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);
-    await view.user.click(screen.getByRole("button", { name: "Confirm" }));
+    await view.user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(accepted).toBe(1));
   });
 
@@ -861,7 +805,7 @@ describe("M5-11 authenticated transaction pages", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("requires a commissioner preview before approving Future considerations", async () => {
+  it("prevents commissioner completion of a legacy Future Considerations offer", async () => {
     let approvalRequests = 0;
     let approved = false;
     const proposal = () => ({
@@ -953,21 +897,15 @@ describe("M5-11 authenticated transaction pages", () => {
     );
 
     expect(
-      await screen.findByText(/No assets move until a commissioner/i)
-    ).toBeInTheDocument();
+      await screen.findByRole("alert")
+    ).toHaveTextContent("no longer supported");
     expect(
       screen.queryByRole("button", { name: "Approve and complete trade" })
     ).not.toBeInTheDocument();
-    await view.user.click(
-      screen.getByRole("button", { name: "Preview commissioner approval" })
-    );
-    expect(
-      await screen.findByText(/no roster warning was found/i)
-    ).toBeInTheDocument();
-    await view.user.click(
-      screen.getByRole("button", { name: "Approve and complete trade" })
-    );
-    await waitFor(() => expect(approvalRequests).toBe(1));
+    expect(screen.queryByRole("button", { name: "Preview commissioner approval" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("no longer supported");
+    expect(approvalRequests).toBe(0);
+    expect(view.container).not.toHaveTextContent("Approve and complete trade");
   });
 
   it("groups requested retention with its player contract while keeping draft picks separate", async () => {
@@ -1056,20 +994,21 @@ describe("M5-11 authenticated transaction pages", () => {
     );
 
     const contract = await screen.findByText("Adam Pelech");
-    const contractCard = contract.closest(".hl-trade-asset-card");
+    const contractCard = contract.closest("article");
     expect(contractCard).not.toBeNull();
-    expect(within(contractCard).getByText("Contract + retention")).toBeInTheDocument();
-    expect(
-      within(contractCard).getByText(
-        "$2.00 AAV · 1-year original term · Active · with $1.00 retained salary"
-      )
-    ).toBeInTheDocument();
+    expect(within(contractCard).getByText("Player", { exact: true })).toBeInTheDocument();
+    const contractDetails = within(contractCard).getByRole("group", { name: "Contract details" });
+    expect(contractDetails).toHaveTextContent("$2.00 × 1");
+    expect(within(contractDetails).getByTitle("$2.00 salary · 1 original term years")).toBeInTheDocument();
+    expect(within(contractCard).getByText("$1.00 retained", { exact: true }).className).toMatch(/retentionBadge/);
+    expect(within(contractCard).getByText("Active", { exact: true })).toBeInTheDocument();
     expect(
       screen.queryByText("Requested salary retention")
     ).not.toBeInTheDocument();
-    expect(screen.getByText("2027-28 Round 1")).toBeInTheDocument();
-    expect(screen.getByText("Pick 4")).toBeInTheDocument();
-    expect(document.querySelectorAll(".hl-trade-asset-card")).toHaveLength(2);
+    const outgoing = screen.getByRole("region", { name: "Managed Team sends" });
+    const draftPick = within(outgoing).getByRole("article", { name: "2027-28 Round 1" });
+    expect(draftPick).toHaveTextContent("2027-281st RoundPick TBD");
+    expect(within(outgoing).getAllByRole("article")).toHaveLength(2);
   });
 
   it("renders commissioner correction attribution, scope, result, and reason without raw metadata", async () => {
@@ -1194,6 +1133,40 @@ describe("M5-11 authenticated transaction pages", () => {
   });
 
 
+  it("labels the trade outcome separately from the original offer direction, including edited offers", async () => {
+    const events = [
+      [assetId, "trade_proposal_created", "Offered Trade", "offered"],
+      [actorMembershipId, "trade_proposal_rejected", "Declined", "declined"],
+      [auctionId, "trade_proposal_cancelled", "Cancelled", "cancelled"],
+      [tradeId, "trade_completed", "Accepted", "accepted"],
+      [correctionId, "trade_proposal_edited", "Edited offer", "offered"],
+      [ownershipId, "trade_participant_accepted", "Partially accepted", "pending"],
+      [playerSearchId, "trade_proposal_expired", "Expired", "expired"],
+    ];
+    const fetchImpl = baseFetch(path => {
+      if (!path.endsWith("/activity")) throw new Error(path);
+      return envelope({
+        code: "LEAGUE_ACTIVITY_FOUND", page: { limit: 25, nextCursor: null },
+        activity: events.map(([id, type]) => ({
+          id, leagueId, seasonId, type, actor: { userId: actorUserId, authority: "manager" },
+          teamId: teamA, playerId: null, related: { type: "trade", id: tradeId },
+          tradeTeams: [{ id: teamB, name: "Sending Club" }, { id: teamA, name: "Receiving Club" }],
+          summary: "Trade updated.", reason: null, occurredAtMs: 1,
+          metadata: { proposalId: tradeId, originalTermsSuperseded: true },
+        })),
+      });
+    });
+    renderPage(`/leagues/${leagueId}/activity`, "/leagues/:leagueId/activity", <ActivityPage />, fetchImpl);
+    for (const [, , label, tone] of events) {
+      const status = await screen.findByText(label);
+      expect(status).toHaveAttribute("data-tone", tone);
+      const row = status.closest("li");
+      expect(row).toHaveTextContent(/Sending Club.*→.*Receiving Club/);
+      expect(within(row).queryByText("Details")).not.toBeInTheDocument();
+    }
+    expect(fetchImpl.mock.calls.every(([, options]) => !options?.method || options.method === "GET")).toBe(true);
+  });
+
   it.each(["executionSnapshot", "proposalSnapshot", "snapshot"])(
     "attaches retained amounts to the correct players using %s without writes", async (snapshotKey) => {
       const asset = (type, sourceTeamId, destinationTeamId, snapshot) => ({
@@ -1220,14 +1193,73 @@ describe("M5-11 authenticated transaction pages", () => {
         throw new Error(`Unexpected request: ${path}`);
       });
       renderPage(`/leagues/${leagueId}/activity`, "/leagues/:leagueId/activity", <ActivityPage />, fetchImpl);
-      const entry = (await screen.findByText("Other Team and Managed Team made a trade.")).closest("li");
-      expect(entry).toHaveTextContent("Managed Team receives: Taylor Hall ($1.00 retained per season by Other Team), Brandon Montour, 2027 Round 2 pick");
+      const entry = (await screen.findByText("Accepted")).closest("li");
+      expect(entry).toHaveTextContent(/Other Team.*→.*Managed Team/);
+      expect(entry).toHaveTextContent("Managed Team receives: Taylor Hall ($1.00 retained per season by Other Team), Brandon Montour, 2027-28 Round 2 pick");
       expect(entry).toHaveTextContent("Other Team receives: Sam Rinzel ($0.50 retained per season by Managed Team)");
       expect(entry).not.toHaveTextContent(/requested retention/i);
       expect(assets).toEqual(original);
       expect(fetchImpl.mock.calls.every(([, options]) => !options?.method || options.method === "GET")).toBe(true);
     }
   );
+
+  it("combines team and event filters across pages and clears either independently", async () => {
+    const requests = [];
+    const fetchImpl = baseFetch((path, _options, url) => {
+      if (path !== `/api/v1/leagues/${leagueId}/activity`) throw new Error(path);
+      const params = Object.fromEntries(url.searchParams);
+      requests.push(params);
+      const { teamId, category, cursor } = params;
+      const empty = teamId === teamA && category === "trade";
+      return envelope({
+        code: "LEAGUE_ACTIVITY_FOUND",
+        activity: empty ? [] : [{
+          id: assetId, leagueId, seasonId, type: "trade_completed",
+          actor: { userId: actorUserId, authority: "manager" },
+          teamId: teamA, playerId: null, related: { type: "trade", id: tradeId },
+          summary: "Trade completed.", reason: null, occurredAtMs: 1,
+          metadata: { proposingTeamId: teamA, receivingTeamId: teamB, assets: [] },
+        }],
+        page: { limit: 25, nextCursor: empty || cursor ? null : "older" },
+      });
+    });
+    const { user } = renderPage(
+      `/leagues/${leagueId}/activity`, "/leagues/:leagueId/activity", <ActivityPage />, fetchImpl
+    );
+    const team = await screen.findByRole("combobox", { name: "Team" });
+    const events = screen.getByRole("combobox", { name: "Event type" });
+    await within(team).findByRole("option", { name: "Other Team" });
+    expect(team).toHaveValue("");
+    expect(requests.at(-1)).toEqual({ limit: "25", category: "all" });
+
+    await user.selectOptions(team, teamB);
+    expect((await screen.findByText("Accepted")).closest("li")).toHaveTextContent(/Managed Team.*→.*Other Team/);
+    expect(requests.at(-1)).toEqual({ limit: "25", category: "all", teamId: teamB });
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByRole("button", { name: "First page" });
+    expect(requests.at(-1)).toEqual({ limit: "25", category: "all", teamId: teamB, cursor: "older" });
+
+    await user.selectOptions(events, "trade");
+    expect(team).toHaveValue(teamB);
+    await screen.findByRole("button", { name: "Next page" });
+    expect(requests.at(-1)).toEqual({ limit: "25", category: "trade", teamId: teamB });
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByRole("button", { name: "First page" });
+    expect(requests.at(-1)).toEqual({ limit: "25", category: "trade", teamId: teamB, cursor: "older" });
+
+    await user.selectOptions(team, teamA);
+    await screen.findByText("No matching events");
+    expect(requests.at(-1)).toEqual({ limit: "25", category: "trade", teamId: teamA });
+    expect(screen.queryByRole("button", { name: "First page" })).not.toBeInTheDocument();
+    await user.selectOptions(team, "");
+    expect((await screen.findByText("Accepted")).closest("li")).toHaveTextContent(/Managed Team.*→.*Other Team/);
+    expect(events).toHaveValue("trade");
+    expect(requests.at(-1)).toEqual({ limit: "25", category: "trade" });
+    await user.selectOptions(team, teamA);
+    await user.selectOptions(events, "all");
+    expect(team).toHaveValue(teamA);
+    await waitFor(() => expect(requests.at(-1)).toEqual({ limit: "25", category: "all", teamId: teamA }));
+  });
 
   it("summarizes trade participants and moved assets, then filters by event type", async () => {
     const fetchImpl = baseFetch((path, _options, parsedUrl) => {
@@ -1323,30 +1355,20 @@ describe("M5-11 authenticated transaction pages", () => {
       fetchImpl
     );
 
-    const trade = await screen.findByText(
-      "Other Team and Managed Team made a trade."
-    );
+    const trade = await screen.findByText("Accepted");
     expect(trade.closest("li")).toHaveClass("hl-activity-entry--trade");
     expect(
       screen.getByText("Managed Team receives:")
     ).toBeInTheDocument();
     expect(screen.getByText(/Current Player Name/)).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Other Team and Managed Team agreed to a trade. Commissioner approval is required."
-      )
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "A conflicting trade proposal between Other Team and Managed Team was cancelled."
-      )
-    ).toBeInTheDocument();
+    expect(screen.getByText("Awaiting commissioner approval").closest("li")).toHaveTextContent(/Other Team.*→.*Managed Team/);
+    expect(screen.getByText("Cancelled").closest("li")).toHaveTextContent(/Other Team.*→.*Managed Team.*Conflicting offer/);
 
     await view.user.selectOptions(
       screen.getByRole("combobox", { name: "Event type" }),
       "auction"
     );
-    expect(screen.queryByText(/made a trade/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Accepted")).not.toBeInTheDocument();
     expect(screen.getByText("Auction won and contract assigned.")).toBeInTheDocument();
     expect(
       screen.getByText("Auction won and contract assigned.").closest("li")

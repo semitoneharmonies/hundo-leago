@@ -1,10 +1,11 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../../test/render.jsx";
 import { CommissionerMembersPanel, LeagueDashboard } from "./LeagueDashboard.jsx";
 import { createDesktopNavigationFixture } from "../../test/desktopNavigationFixture.js";
+import { capOutlookId as id } from "../../test/capOutlookFixture.js";
 import { dashboardActivityQuery } from "./dashboardQueries.js";
 import { validateTeamList } from "./leagueContracts.js";
 
@@ -35,7 +36,142 @@ function dashboardFixture(intercept = async () => {}) {
   return { ...fixture, Dashboard };
 }
 
+function dashboardAuction() {
+  const fixture = dashboardFixture();
+  const league = fixture.leagues[0];
+  league.timezone = "America/Vancouver";
+  const { id: teamId, name, primaryColour, secondaryColour, patternTemplate } = fixture.teams[2];
+  const team = { teamId, name, primaryColour, secondaryColour, patternTemplate, tertiaryColour: null, logoReference: null };
+  const allowed = { allowed: true, reasonCode: null };
+  const denied = { allowed: false, reasonCode: "NOT_AUTHORIZED" };
+  const viewer = { teamId, team, eligible: true, participantStatus: null, bid: null, join: allowed, edit: denied };
+  const now = Date.now();
+  const auction = {
+    auctionId: id(8501), leagueId: league.id, seasonId: league.currentSeason.id, version: 1,
+    player: { playerId: id(8502), fullName: "Alex Player", positionGroup: "F" },
+    status: "active", openedAtMs: now - 60000, resolvesAtMs: now + 60000, resolvedAtMs: null,
+    updatedAtMs: now, bidCount: 1, participatingTeamCount: 1, sourceKind: "ordinary_weekly",
+    fadOrigin: null, fadId: null, fadRolloverId: null, targetRolloverAtMs: null, creationCutoffAtMs: null,
+    eligibleTeams: [], minimumContract: null, drawCommitment: null, viewerTeams: [viewer],
+    administrativeBids: [], result: null, capabilities: { view: allowed, adminCancel: denied, adminResolve: denied },
+  };
+  const bids = [];
+  const request = fixture.client.request;
+  fixture.client.request = async (path, options = {}) => {
+    const base = `/api/v1/leagues/${league.id}/auctions`;
+    if (path.startsWith(base + "?")) {
+      const data = [structuredClone(auction)];
+      options.validateData(data);
+      return { data, actions: { startTeams: [] }, page: { hasMore: false, nextCursor: null } };
+    }
+    if (path === `${base}/${auction.auctionId}/bids/mine`) {
+      bids.push(options);
+      const { aavCents, termYears } = options.body;
+      const version = (viewer.bid?.version || 0) + 1;
+      const offer = { aavCents, termYears, totalValueCents: aavCents * termYears, version, status: "active", editCount: version - 1 };
+      viewer.bid = { ...offer, bidId: id(8503), cooldownEndsAtMs: now - 1, editLimit: 1 };
+      viewer.join = denied;
+      viewer.edit = version === 1 ? allowed : { allowed: false, reasonCode: "EDIT_LIMIT_REACHED" };
+      const data = {
+        code: version === 1 ? "AUCTION_BID_SUBMITTED" : "AUCTION_BID_EDITED", replayed: false,
+        auction: { id: auction.auctionId, leagueId: league.id, seasonId: auction.seasonId, status: "open",
+          openedAtMs: auction.openedAtMs, bidClosesAtMs: auction.resolvesAtMs },
+        bid: { ...offer, id: id(8503), teamId, firstSubmittedAtMs: now, lastEditedAtMs: now },
+      };
+      options.validateData(data);
+      return { data };
+    }
+    return request(path, options);
+  };
+  return { ...fixture, auction, viewer, bids };
+}
+
+describe("dashboard bidding", () => {
+  beforeEach(() => {
+    if (HTMLDialogElement.prototype.showModal) return;
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    return () => {
+      delete HTMLDialogElement.prototype.showModal;
+      delete HTMLDialogElement.prototype.close;
+    };
+  });
+
+  it("joins and edits an existing auction on the dashboard with the current team and bid version", async () => {
+    const { Dashboard, bids, viewer } = dashboardAuction();
+    const { user } = renderWithProviders(<Dashboard />);
+    const open = await screen.findByRole("button", { name: "Bid on Alex Player" });
+    await user.click(open);
+    const dialog = within(await screen.findByRole("dialog", { name: "Bid on Alex Player" }, { timeout: 5000 }));
+    expect(dialog.getByRole("heading", { name: "Salary cap impact" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Start auction" })).toBeNull();
+    const amount = dialog.getByLabelText(/AAV \(dollars/);
+    await user.clear(amount);
+    await user.type(amount, "1.25");
+    await user.click(dialog.getByRole("button", { name: "Join auction" }));
+    expect(dialog.getByText(/minimum joining bid/)).toBeVisible();
+    expect(bids).toHaveLength(0);
+    await user.clear(amount);
+    await user.type(amount, "3.25");
+    await user.selectOptions(dialog.getByLabelText("Contract term"), "2");
+    await user.click(dialog.getByRole("button", { name: "Join auction" }));
+    expect(await dialog.findByText(/Bid saved for Own Goal Hatty/)).toBeVisible();
+    expect(bids[0]).toMatchObject({ method: "PUT", authenticated: true, idempotencyKey: expect.any(String),
+      body: { teamId: viewer.teamId, termYears: 2, aavCents: 325 } });
+    expect(bids[0]).not.toHaveProperty("version");
+    await user.click(dialog.getByRole("button", { name: "Close" }));
+    expect(open).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Rebid on Alex Player" }));
+    const edit = await screen.findByLabelText(/AAV \(dollars/);
+    expect(edit).toHaveValue(3.25);
+    await user.clear(edit);
+    await user.type(edit, "4");
+    await user.click(screen.getByRole("button", { name: "Update my bid" }));
+    expect(await screen.findByText(/Bid saved for Own Goal Hatty/)).toBeVisible();
+    expect(bids).toHaveLength(2);
+    expect(bids[1]).toMatchObject({ version: 1, body: { teamId: viewer.teamId, termYears: 2, aavCents: 400 } });
+    expect(bids[1].idempotencyKey).not.toBe(bids[0].idempotencyKey);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("button", { name: "Rebid on Alex Player" })).toBeDisabled();
+    expect(screen.getByRole("heading", { name: "Open auctions" })).toBeVisible();
+  });
+
+  it("offers no write when frozen, even with an older join capability", async () => {
+    const { Dashboard, leagues, bids } = dashboardAuction();
+    renderWithProviders(<Dashboard league={{ ...leagues[0], status: "frozen" }} />);
+    expect(await screen.findByRole("button", { name: "Bid on Alex Player" })).toBeDisabled();
+    expect(bids).toHaveLength(0);
+  });
+
+  it("keeps existing auctions read-only when the server denies joining", async () => {
+    const { Dashboard, viewer, bids } = dashboardAuction();
+    viewer.join = { allowed: false, reasonCode: "DEADLINE_PASSED" };
+    const { user } = renderWithProviders(<Dashboard />);
+    const button = await screen.findByRole("button", { name: "Bid on Alex Player" });
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(bids).toHaveLength(0);
+  });
+
+  it("does not offer a bid to a viewer without an authorized team", async () => {
+    const { Dashboard, auction } = dashboardAuction();
+    auction.viewerTeams = [];
+    renderWithProviders(<Dashboard />);
+    expect(await screen.findByText("Alex Player")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Bid on Alex Player" })).toBeNull();
+  });
+});
+
 describe("initial dashboard readiness", () => {
+  it("shows a start-year season as a two-year display label without changing its identity", async () => {
+    const fixture = dashboardFixture(), league = structuredClone(fixture.leagues[0]);
+    league.currentSeason.label = "2026";
+    const before = structuredClone(league);
+    renderWithProviders(<fixture.Dashboard league={league} />);
+    expect(await screen.findByText("2026-27 season")).toBeVisible();
+    expect(league).toEqual(before);
+  });
   it("reveals all panels together after the slow trade-block roster and matchup score arrive", async () => {
     const workspace = deferred();
     const matchup = deferred();

@@ -1,4 +1,5 @@
 import { ResponseContractError } from "../../shared/api/responseContracts.js";
+import { validTradeNote } from "./tradeNote.js";
 
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const TRADE_STATUSES = new Set([
@@ -148,6 +149,13 @@ function validateTradeSummary(trade) {
       `The ${side} name is invalid.`);
   }
   contract(TRADE_STATUSES.has(trade.storageStatus), "The trade status is invalid.");
+  if (trade.note !== undefined) contract(validTradeNote(trade.note), "The trade note is invalid.");
+  if (trade.senderEdit !== undefined) {
+    object(trade.senderEdit, "The sender edit details are invalid.");
+    contract(Object.keys(trade.senderEdit).every(key => ["editCount", "lastEditedAtMs"].includes(key)), "The sender edit details are invalid.");
+    contract(Number.isSafeInteger(trade.senderEdit.editCount) && trade.senderEdit.editCount > 0, "The sender edit count is invalid.");
+    contract(Number.isSafeInteger(trade.senderEdit.lastEditedAtMs) && trade.senderEdit.lastEditedAtMs > 0, "The sender edit time is invalid.");
+  }
   if (trade.participants !== undefined) {
     contract(Array.isArray(trade.participants) && trade.participants.length === 3, "The trade participants are invalid.");
     const teamIds = new Set();
@@ -338,6 +346,19 @@ export function validateActivityPage(data) {
       nullable: true,
     });
     activityText(item.type, "An activity type is invalid.", { maximum: 100 });
+    if (Object.hasOwn(item, "tradeTeams")) {
+      const teams = item.tradeTeams;
+      contract(Array.isArray(teams) && [2, 3].includes(teams.length), "The trade activity teams are invalid.");
+      const seen = new Set();
+      for (const team of teams) {
+        object(team, "A trade activity team is invalid.");
+        contract(Object.keys(team).sort().join(",") === "id,name", "A trade activity exposed extra team details.");
+        id(team.id, "A trade activity team ID is invalid.");
+        activityText(team.name, "A trade activity team name is invalid.", { maximum: 100 });
+        contract(!seen.has(team.id), "A trade activity team is duplicated.");
+        seen.add(team.id);
+      }
+    }
     object(item.actor, "An activity actor is invalid.");
     activityId(item.actor.userId, "An activity actor user ID is invalid.", {
       nullable: true,
@@ -410,7 +431,9 @@ export function buildTradeAsset({
   type,
   reference,
   retainedAavCents,
-  mode,
+  annualAmountCents,
+  termYears,
+  baseSeasonId,
 }) {
   const value = String(reference || "").trim();
   switch (type) {
@@ -434,34 +457,21 @@ export function buildTradeAsset({
     case "contract": return { type, contractId: id(value, "The contract ID is invalid.") };
     case "prospect_right": return { type, playerId: id(value, "The player ID is invalid.") };
     case "draft_pick": return { type, draftPickId: id(value, "The draft-pick ID is invalid.") };
-    case "buyout_obligation": return { type, buyoutObligationId: id(value, "The buyout ID is invalid.") };
-    case "future_consideration": return { type, futureConsiderationId: id(value, "The Future Considerations ID is invalid.") };
-    case "future_consideration_instruction":
-      contract(value.length > 0 && value.length <= 500, "The Future Considerations description is invalid.");
-      return { type, description: value };
+    case "dead_cap":
+      contract(Number.isSafeInteger(annualAmountCents) && annualAmountCents > 0 && annualAmountCents % 25 === 0, "Choose a dead-cap amount in $0.25 increments.");
+      contract(Number.isSafeInteger(termYears) && termYears > 0, "Choose a valid dead-cap term.");
+      return { type, annualAmountCents, termYears, baseSeasonId: id(baseSeasonId, "The dead-cap season is invalid.") };
     case "requested_retention": {
       const cents = Number(retainedAavCents);
       contract(Number.isSafeInteger(cents) && cents > 0, "The retained AAV is invalid.");
       return { type, contractId: id(value, "The retained contract ID is invalid."), retainedAavCents: cents };
     }
+    case "buyout_obligation":
+      throw new ResponseContractError("Remove this old buyout selection and add dead cap by amount and term.");
     case "future_considerations":
-      if (mode === "new") {
-        contract(
-          value.length > 0 && value.length <= 500,
-          "The Future Considerations description is invalid."
-        );
-        return {
-          type: "future_consideration_instruction",
-          description: value,
-        };
-      }
-      return {
-        type: "future_consideration",
-        futureConsiderationId: id(
-          value,
-          "The Future Considerations selection is invalid."
-        ),
-      };
+    case "future_consideration":
+    case "future_consideration_instruction":
+      throw new ResponseContractError("Future Considerations are no longer supported. Remove this asset before continuing.");
     default:
       throw new ResponseContractError("The trade asset type is unsupported.");
   }

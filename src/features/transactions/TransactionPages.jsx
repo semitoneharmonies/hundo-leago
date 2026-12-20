@@ -1,17 +1,22 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { formatDateTime } from '../../shared/vancouverTime.js';
+import { formatActivitySummary, formatSeason } from '../../shared/hundoFormat.js';
 import { createIdempotencyKey } from "../../shared/api/idempotency.js";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
   Navigate,
   useNavigate,
+  useLocation,
   useParams,
   useSearchParams,
 } from "react-router-dom";
 
 import { routePaths } from "../../app/routePaths.js";
 import { PlayerName } from '../players/PlayerName.jsx';
+import { validateAuctionOffer } from "../auctions/auctionUi.js";
 import { hasCommissionerAuthority } from "../../shared/leagueAuthority.js";
+import { useCurrentTime } from "../../shared/useCurrentTime.js";
 import {
   EmptyBlock,
   ErrorBlock,
@@ -20,7 +25,6 @@ import {
   StatusBadge,
   Surface,
 } from "../../components/HundoUi.jsx";
-import { CapImpactSummary } from "../../components/CapImpactSummary.jsx";
 import { leagueTeamsQuery, visibleLeaguesQuery } from "../leagues/leagueQueries.js";
 import {
   leaguePlayerDetailQuery,
@@ -30,7 +34,6 @@ import {
 import { teamWorkspaceKeys, teamWorkspaceQuery } from "../rosters/teamWorkspaceQueries.js";
 import { useSession } from "../session/sessionContext.js";
 import {
-  auctionDollarsToCents,
   buildTradeAsset,
   centsToDollarInput,
   dollarsToCents,
@@ -45,6 +48,7 @@ import {
   createTrade,
   counterTrade,
   declineTrade,
+  editTrade,
   draftTradePreviewQuery,
   previewTradeAcceptance,
   previewTradeReversal,
@@ -59,8 +63,24 @@ import { TradeBlockPanel } from "./TradeBlockPanel.jsx";
 import { projectDraftTradeCap } from "./tradeCapPreview.js";
 import { ThreeTeamTradeForm } from "./ThreeTeamTradeForm.jsx";
 import { counterProposalDraft } from "./counterProposal.js";
+import { canSenderEditTrade, isTradeVersionConflict, senderTradeDraft } from "./senderTradeEdit.js";
 import { draftReviewAssets, proposalDraftInput } from "./tradeReview.js";
+import { assertDeadCapBudget } from "./tradeDeadCap.js";
 import comparisonStyles from "./TradeTeamComparison.module.css";
+import { TradeFloor as AssetEditor, TradeRosters, TradeTeamHeading, TradeContractSummary, TradeRetentionBadge, PlayerMetrics, TradeAssetCard, TradePickBadge } from "./TradeFloor.jsx";
+import { TradeOrientationGuard } from "./TradeOrientationGuard.jsx";
+import { TradeToolbar, TradeFormatToggle } from "./TradeToolbar.jsx";
+import { TradeNote, TradeNoteField } from "./TradeNote.jsx";
+import { tradeNoteFields } from "./tradeNote.js";
+import { TradeOfferContext } from "./tradeOfferContext.js";
+import composerStyles from "./TradeToolbar.module.css";
+import { TradeImpactSummary } from "./TradeInsights.jsx";
+import { useTradeStandings } from "./useTradeStandings.js";
+import { captureDraftAssetNames, useTradeDraftLibrary } from "./useTradeDraftLibrary.js";
+import { projectedPick } from "./tradeFloorModel.js";
+import { proposalPerformanceSides } from "./tradeProposalPerformance.js";
+import { teamColourStyle } from "../../shared/teamIdentity.js";
+import floorStyles from "./TradeInsights.module.css";
 
 const card = { border: "1px solid #334155", borderRadius: 10, padding: 16, marginBottom: 14 };
 const row = { display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" };
@@ -71,7 +91,6 @@ const ACTIVITY_STATE_FIELDS = Object.freeze([
   "positionGroup",
   "slotNumber",
   "contractType",
-  "originalTotalValueCents",
   "originalTermYears",
   "aavCents",
   "status",
@@ -111,11 +130,13 @@ function capImpactTeam({ id, name, previewTeam = null, workspace }) {
         ? projectedCents - currentCents
         : null,
     projectedCents,
+    rosterCounts: previewTeam?.rosterCounts,
+    currentRosterCounts: previewTeam?.before?.rosterCounts,
   };
 }
 
 function time(value) {
-  return new Date(value).toLocaleString();
+  return formatDateTime(value);
 }
 
 function activityWords(value) {
@@ -127,7 +148,7 @@ function activityWords(value) {
 
 function activityStateValue(field, value) {
   if (value === null) return "None";
-  if (["originalTotalValueCents", "aavCents"].includes(field)) {
+  if (field === "aavCents") {
     return Number.isSafeInteger(value) && value >= 0 ? money(value) : null;
   }
   if (Number.isSafeInteger(value) || typeof value === "boolean") {
@@ -159,7 +180,6 @@ function activityStateSummary(value) {
     if (field === "originalTermYears") {
       return [`${display} ${display === "1" ? "year" : "years"}`];
     }
-    if (field === "originalTotalValueCents") return [`${display} total`];
     if (field === "aavCents") return [`${display} AAV`];
     return [activityWords(display)];
   });
@@ -237,6 +257,7 @@ function namedTeam(teamNames, teamId, fallback = "A team") {
 
 function activityTitle(item, teamNames) {
   if (item.metadata?.detailsVisible === false) return item.summary;
+  if (item.type === "season_rolled_over") return formatActivitySummary(item);
   if (item.type === "free_agent_draft_completed") return "Free Agent Draft ended.";
   const metadata = item.metadata || {};
   const category = activityCategory(item.type);
@@ -284,27 +305,51 @@ function activityTitle(item, teamNames) {
       return `Commissioner corrected ${playerName}’s contract.`;
     }
   }
-  if (category !== "trade") return item.summary;
-  const proposing = namedTeam(teamNames, metadata.proposingTeamId, "The proposing team");
-  const receiving = namedTeam(teamNames, metadata.receivingTeamId, "the receiving team");
-  switch (item.type) {
-    case "trade_proposal_created":
-      return `${proposing} sent a trade proposal to ${receiving}.`;
-    case "trade_proposal_rejected":
-      return `${receiving} declined a trade proposal from ${proposing}.`;
-    case "trade_proposal_cancelled":
-      return `${proposing} cancelled its trade proposal to ${receiving}.`;
-    case "trade_completed":
-      return `${proposing} and ${receiving} made a trade.`;
-    case "trade_awaiting_commissioner_approval":
-      return `${proposing} and ${receiving} agreed to a trade. Commissioner approval is required.`;
-    case "trade_proposal_automatically_cancelled":
-      return `A conflicting trade proposal between ${proposing} and ${receiving} was cancelled.`;
-    case "trade_proposal_expired":
-      return `The trade proposal from ${proposing} to ${receiving} expired.`;
-    default:
-      return item.summary;
-  }
+  return item.summary;
+}
+
+const TRADE_ACTIVITY_STATUS = {
+  trade_proposal_created: ["Offered Trade", "offered"],
+  trade_proposal_rejected: ["Declined", "declined"],
+  trade_proposal_cancelled: ["Cancelled", "cancelled"],
+  trade_proposal_automatically_cancelled: ["Cancelled", "cancelled", "Conflicting offer"],
+  trade_completed: ["Accepted", "accepted"],
+  trade_proposal_edited: ["Edited offer", "offered"],
+  trade_participant_accepted: ["Partially accepted", "pending"],
+  trade_awaiting_commissioner_approval: ["Awaiting commissioner approval", "pending"],
+  trade_proposal_expired: ["Expired", "expired"],
+};
+
+function activityTradeNames(item, teamNames) {
+  const metadata = item.metadata || {};
+  // Redacted entries carry only the permitted participants. Never infer additional ones.
+  if (metadata.detailsVisible === false) return metadata.teams.map(team => team.name);
+  if (item.tradeTeams) return item.tradeTeams.map(team => team.name);
+  // Older activity pages predate tradeTeams. Asset order alone cannot establish the sender.
+  if (!metadata.proposingTeamId) return [];
+  const participantIds = [...new Set([
+    metadata.proposingTeamId, metadata.receivingTeamId,
+    ...(metadata.participantTeamIds || []),
+    ...(metadata.participants || []).map(participant => participant.teamId),
+    ...(metadata.assets || []).flatMap(asset => [asset.sourceTeamId, asset.destinationTeamId]),
+  ].filter(id => typeof id === "string" && id))];
+  return participantIds.map(id => teamNames.get(id));
+}
+
+function TradeActivityHeading({ item, teamNames }) {
+  const status = TRADE_ACTIVITY_STATUS[item.type];
+  const [sender, ...recipients] = activityTradeNames(item, teamNames);
+  if (!status || !sender || !recipients.length || recipients.some(name => !name)) return item.summary;
+  const [label, tone, qualifier] = status;
+  return <span className="hl-activity-trade">
+    <span className="hl-activity-trade-status" data-tone={tone}>{label}</span>
+    <span className="hl-activity-trade-route">
+      <span className="hl-visually-hidden">Offer from </span><bdi>{sender}</bdi>
+      <span aria-hidden="true"> → </span><span className="hl-visually-hidden"> to </span>
+      <bdi>{recipients.join(" and ")}</bdi>
+      {qualifier && <span className="hl-activity-context"> · {qualifier}</span>}
+    </span>
+  </span>;
 }
 
 function activitySource(item) {
@@ -347,7 +392,7 @@ function activityTradeReceipts(item, teamNames) {
     const playerName = snapshot.player?.name || snapshot.player?.fullName || null;
     let title = playerName ||
       (type === "draft_pick"
-        ? `${snapshot.targetSeasonLabel || "Future"} Round ${snapshot.roundNumber || "?"} pick`
+        ? `${formatSeason(snapshot.targetSeasonLabel, "Future")} Round ${snapshot.roundNumber || "?"} pick`
         : type.includes("future_consideration")
           ? "Future Considerations"
           : activityWords(type));
@@ -380,12 +425,13 @@ function ActivityEntry({ item, teamNames }) {
   const change = activityChangeSummary(item.metadata);
   const title = activityTitle(item, teamNames);
   const subject = [playerName, teamName].filter((name) => name && !title.includes(name)).join(" · ");
-  const hasDetails = category !== "buyout" && !isAuctionAward(item) && (change || item.reason || receipts.length > 0);
+  const hasDetails = item.metadata?.detailsVisible !== false && category !== "buyout" && !isAuctionAward(item) && (change || item.reason || receipts.length > 0);
   return (
     <li className={`hl-activity-entry hl-activity-entry--${category}`}>
       <span aria-hidden="true" />
       <div className="hl-activity-line">
-        <strong>{playerName && (item.player?.id || item.playerId)
+        <strong>{category === "trade" ? <TradeActivityHeading item={item} teamNames={teamNames} />
+          : playerName && (item.player?.id || item.playerId)
           ? <PlayerName playerId={item.player?.id || item.playerId}>{title}</PlayerName>
           : title}{subject && category !== "trade" ? ` · ${subject}` : ""}</strong>
         <span className="hl-activity-context">
@@ -453,7 +499,7 @@ function useLeagueContext(leagueId) {
   };
 }
 
-function LeaguePageState({ context, title, children }) {
+function LeaguePageState({ context, title, children, headingActions, className = "" }) {
   if (context.session.status === "unauthenticated") {
     return <Navigate to={routePaths.home} replace state={{ reason: "sign-in" }} />;
   }
@@ -465,10 +511,11 @@ function LeaguePageState({ context, title, children }) {
     return <main className="hl-page"><PageHeading eyebrow="Transactions" title={title} /><p className="hl-form-message is-error" role="alert">This league is not in your active memberships.</p></main>;
   }
   return (
-    <main className="hl-page hl-page--wide hl-transaction-page">
+    <main className={`hl-page hl-page--wide hl-transaction-page ${className}`}>
       <PageHeading
         eyebrow={context.league.name}
         title={title}
+        actions={headingActions}
       />
       {children}
     </main>
@@ -483,7 +530,7 @@ function StartAuctionForm({ context, leagueId }) {
   const [playerSearch, setPlayerSearch] = useState("");
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const [totalValueDollars, setTotalValueDollars] = useState("1.50");
+  const [aavDollars, setAavDollars] = useState("1.50");
   const [termYears, setTermYears] = useState("1");
   const [clientError, setClientError] = useState(null);
   const [prefillConsumed, setPrefillConsumed] = useState(false);
@@ -555,17 +602,13 @@ function StartAuctionForm({ context, leagueId }) {
       if (!selectedPlayer || selectedPlayer.fullName !== playerSearch) {
         throw new Error("Select an available player from the suggestions.");
       }
-      const canonicalTerm = Number(termYears);
-      const totalValueCents = auctionDollarsToCents(
-        totalValueDollars,
-        { termYears: canonicalTerm }
-      );
+      const offer = validateAuctionOffer(aavDollars, termYears, { action: "start" });
       setClientError(null);
       mutation.mutate({
         teamId: effectiveTeamId,
         playerId: selectedPlayer.id,
-        totalValueCents,
-        termYears: canonicalTerm,
+        totalValueCents: offer.totalValueCents,
+        termYears: offer.termYears,
       });
     } catch (error) {
       setClientError(error);
@@ -666,16 +709,16 @@ function StartAuctionForm({ context, leagueId }) {
           )}
         </label>
         <label className="hl-auction-field">
-          Total value (dollars)<br />
+          AAV (dollars per year)<br />
           <input
             style={input}
             type="number"
             inputMode="decimal"
-            min={termYears === "1" ? "1.00" : termYears}
-            step={termYears === "1" ? "0.01" : "1"}
+            min="1.00"
+            step="0.25"
             required
-            value={totalValueDollars}
-            onChange={(e) => setTotalValueDollars(e.target.value)}
+            value={aavDollars}
+            onChange={(e) => setAavDollars(e.target.value)}
           />
         </label>
         <label className="hl-auction-field">
@@ -711,16 +754,13 @@ function OwnBidForm({ auction, managedTeams, client, leagueId }) {
     auction.ownBid?.teamId === team.id
   );
   const [teamId, setTeamId] = useState(auction.ownBid?.teamId || availableTeams[0]?.id || "");
-  const [total, setTotal] = useState(centsToDollarInput(auction.ownBid?.totalValueCents || 150));
+  const [aav, setAav] = useState(centsToDollarInput(auction.ownBid?.aavCents || 150));
   const [term, setTerm] = useState(String(auction.ownBid?.termYears || 1));
   const [clientError, setClientError] = useState(null);
   const mutation = useMutation({
     mutationFn: () => putOwnBid(client, leagueId, auction.id, {
       teamId,
-      totalValueCents: auctionDollarsToCents(total, {
-        termYears: Number(term),
-        joining: !auction.ownBid,
-      }),
+      totalValueCents: validateAuctionOffer(aav, term, { action: auction.ownBid ? "edit" : "join" }).totalValueCents,
       termYears: Number(term),
     }, { version: auction.ownBid?.version, idempotencyKey: key("auction-bid") }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: transactionKeys.auctions(leagueId) }),
@@ -730,10 +770,7 @@ function OwnBidForm({ auction, managedTeams, client, leagueId }) {
   function submit(event) {
     event.preventDefault();
     try {
-      auctionDollarsToCents(total, {
-        termYears: Number(term),
-        joining: !auction.ownBid,
-      });
+      validateAuctionOffer(aav, term, { action: auction.ownBid ? "edit" : "join" });
       setClientError(null);
       mutation.mutate();
     } catch (error) {
@@ -761,22 +798,16 @@ function OwnBidForm({ auction, managedTeams, client, leagueId }) {
           </label>
         ) : null}
         <label className="hl-auction-field">
-          Total value (dollars)<br />
+          AAV (dollars per year)<br />
           <input
             style={input}
             type="number"
             inputMode="decimal"
-            min={
-              auction.ownBid
-                ? term === "1"
-                  ? "1.00"
-                  : term
-                : { 1: "1.50", 2: "3", 3: "5" }[term]
-            }
-            step={term === "1" ? "0.01" : "1"}
+            min={auction.ownBid ? "1.00" : "1.50"}
+            step="0.25"
             required
-            value={total}
-            onChange={(e) => setTotal(e.target.value)}
+            value={aav}
+            onChange={(e) => setAav(e.target.value)}
           />
         </label>
         <label className="hl-auction-field">
@@ -822,7 +853,7 @@ export function AuctionsPage() {
             <p>Closes {time(auction.bidClosesAtMs)} · {auction.participantCount} participating team(s)</p>
             <p>Participants: {auction.participants.map(({ teamName }) => teamName).join(", ")}</p>
             {auction.ownBid ? (
-              <p>Your sealed bid: {money(auction.ownBid.totalValueCents)} over {auction.ownBid.termYears} year(s), AAV {money(auction.ownBid.aavCents)}. Manager edits remaining: {auction.ownBid.remainingManagerEdits ?? "refresh to update"}. Cooldown ends {auction.ownBid.cooldownEndsAtMs === undefined ? "after the required waiting period" : time(auction.ownBid.cooldownEndsAtMs)}.</p>
+              <p>Your sealed bid: {money(auction.ownBid.aavCents)} AAV for {auction.ownBid.termYears} year(s). Manager edits remaining: {auction.ownBid.remainingManagerEdits ?? "refresh to update"}. Cooldown ends {auction.ownBid.cooldownEndsAtMs === undefined ? "after the required waiting period" : time(auction.ownBid.cooldownEndsAtMs)}.</p>
             ) : <p>You have no bid in this auction.</p>}
             <OwnBidForm auction={auction} managedTeams={context.managedTeams} client={context.session.httpClient} leagueId={leagueId} />
           </article>
@@ -835,22 +866,11 @@ export function AuctionsPage() {
 const ASSET_TYPES = [
   ["player", "Player"],
   ["draft_pick", "Draft pick"],
-  ["buyout_obligation", "Buyout obligation"],
-  ["future_considerations", "Future considerations"],
+  ["dead_cap", "Dead cap"],
 ];
 
 function playerAssetReference(type, reference) {
   return `${type}:${reference}`;
-}
-
-function selectedPlayerAsset(reference) {
-  const separator = String(reference || "").indexOf(":");
-  if (separator < 1) return null;
-  const type = reference.slice(0, separator);
-  const id = reference.slice(separator + 1);
-  return ["contract", "prospect_right"].includes(type) && id
-    ? { type, id }
-    : null;
 }
 
 function assetChoices(asset, workspace) {
@@ -869,127 +889,18 @@ function assetChoices(asset, workspace) {
       ];
     case "draft_pick":
       return workspace.tradeAssets.draftPicks;
-    case "buyout_obligation":
-      return workspace.tradeAssets.buyouts;
-    case "future_considerations":
-      return workspace.tradeAssets.futureConsiderations;
     default:
       return [];
   }
 }
 
-function AssetEditor({
-  destinations = null,
-  label,
-  assets,
-  setAssets,
-  workspace,
-  pending,
-}) {
-  function update(index, change) {
-    setAssets(assets.map((asset, itemIndex) => itemIndex === index ? { ...asset, ...change } : asset));
-  }
-  return (
-    <fieldset className="hl-asset-editor" style={{ ...card, flex: "1 1 360px" }}>
-      <legend>{label}</legend>
-      {pending && <p role="status">Loading this team’s tradeable assets…</p>}
-      {assets.map((asset, index) => (
-        <div key={index} style={{ ...row, marginBottom: 10 }}>
-          {destinations && <label className="hl-field">To team<select aria-label={`${label} asset ${index + 1} destination`} required value={asset.destinationTeamId || ""} onChange={event => update(index, { destinationTeamId: event.target.value })}><option value="">Choose destination</option>{destinations.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
-          <select
-            aria-label={`${label} asset ${index + 1} type`}
-            style={input}
-            value={asset.type}
-            onChange={(event) =>
-              update(index, {
-                type: event.target.value,
-                reference: "",
-                mode: event.target.value === "future_considerations"
-                      ? "new"
-                      : null,
-                retainedAavDollars: "",
-              })
-            }
-          >
-            {ASSET_TYPES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-          </select>
-          {asset.type === "future_considerations" && asset.mode !== "existing" ? (
-            <input
-              aria-label={`${label} asset ${index + 1} notes`}
-              style={input}
-              required
-              maxLength={500}
-              placeholder="Future Considerations notes"
-              value={asset.reference}
-              onChange={(event) =>
-                update(index, { reference: event.target.value })
-              }
-            />
-          ) : (
-            <select
-              aria-label={`${label} asset ${index + 1}`}
-              style={input}
-              required
-              value={asset.reference}
-              onChange={(event) =>
-                update(index, { reference: event.target.value })
-              }
-            >
-              <option value="">Choose an item</option>
-              {asset.reference && !pending && !assetChoices(asset, workspace).some(({ id }) => id === asset.reference) && (
-                <option value={asset.reference} disabled>Previously offered item is unavailable — choose another</option>
-              )}
-              {assetChoices(asset, workspace).map((choice) => (
-                <option key={choice.id} value={choice.id}>
-                  {choice.label}
-                </option>
-              ))}
-              </select>
-          )}
-          {asset.type === "buyout_obligation" && asset.reference && (() => {
-            const buyout = workspace?.tradeAssets.buyouts.find(
-              ({ id }) => id === asset.reference
-            );
-            return buyout ? (
-              <p className="hl-inline-copy">
-                <strong><PlayerName playerId={buyout.playerId}>{buyout.playerName}</PlayerName></strong> buyout ·{" "}
-                {money(buyout.annualPenaltyCents)} AAV ·{" "}
-                {buyout.remainingYears} season
-                {buyout.remainingYears === 1 ? "" : "s"} remaining. The entire
-                remaining obligation transfers.
-              </p>
-            ) : null;
-          })()}
-          {asset.type === "player" &&
-            selectedPlayerAsset(asset.reference)?.type === "contract" && (
-            <>
-              <input
-                aria-label={`${label} asset ${index + 1} retained AAV dollars`}
-                style={input}
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="Retained AAV ($) — optional"
-                value={asset.retainedAavDollars || ""}
-                onChange={(event) =>
-                  update(index, {
-                    retainedAavDollars: event.target.value,
-                  })
-                }
-              />
-              <small>Leave blank to trade the contract without retention.</small>
-            </>
-          )}
-          {assets.length > 1 && <button className="hl-button hl-button--quiet" type="button" onClick={() => setAssets(assets.filter((_, itemIndex) => itemIndex !== index))}>Remove</button>}
-        </div>
-      ))}
-      <button className="hl-button hl-button--quiet" type="button" onClick={() => setAssets([...assets, { type: "player", reference: "" }])}>Add asset</button>
-    </fieldset>
-  );
-}
-
-function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeId = null, onReviewChange, retryOnMount = true }) {
+function NewTradeForm({ context, leagueId, initialProposal = null, initialDraftId, counterTradeId = null, editing, onReviewChange, onLoadDraft, retryOnMount = true, toolbarTarget, formatControl }) {
+  const formId = useId();
   const queryClient = useQueryClient();
+  const draftStorage = useTradeDraftLibrary({ context, leagueId, format: "two", counterTradeId, editTradeId: editing?.tradeId, initialDraftId });
+  const [draftLoadError, setDraftLoadError] = useState(null);
+  const [note, setNote] = useState(initialProposal?.note ?? "");
+  const standings = useTradeStandings(context, leagueId);
   const navigate = useNavigate();
   const submission = useRef(null);
   const submissionPending = useRef(false);
@@ -1048,7 +959,7 @@ function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeI
       ({ id }) => id === receivingTeamId && id !== proposer
     )
       ? receivingTeamId
-      : context.teams.data?.find(({ id }) => id !== proposer)?.id || "";
+      : "";
   const proposerWorkspace = useQuery({
     ...teamWorkspaceQuery(
       context.session.httpClient,
@@ -1079,20 +990,82 @@ function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeI
     receivingAssets,
     receivingWorkspace: receivingWorkspace.data,
   });
+  let impactDraft = null;
+  try {
+    if (proposerWorkspace.data && receivingWorkspace.data && proposingAssets.length && receivingAssets.length) {
+      assertDeadCapBudget(proposingAssets, proposerWorkspace.data);
+      assertDeadCapBudget(receivingAssets, receivingWorkspace.data);
+      impactDraft = { proposingTeamId: proposer, receivingTeamId: receiving,
+        proposingAssets: buildSide(proposingAssets), receivingAssets: buildSide(receivingAssets) };
+    }
+  } catch { /* Incomplete selections keep current roster counts until a valid preview is available. */ }
+  const impactFingerprint = impactDraft ? JSON.stringify(impactDraft) : null;
+  const [settledImpact, setSettledImpact] = useState(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledImpact(impactFingerprint), 250);
+    return () => clearTimeout(timer);
+  }, [impactFingerprint]);
+  const liveImpact = useQuery({
+    ...draftTradePreviewQuery(context.session.httpClient, leagueId, context.session.user?.id, impactDraft),
+    enabled: Boolean(!reviewBody && impactFingerprint && impactFingerprint === settledImpact && context.league && context.session.status === "authenticated"),
+  });
   const mutation = useMutation({
-    mutationFn: ({ body, idempotencyKey }) => counterTradeId
+    mutationFn: ({ body, idempotencyKey }) => editing
+      ? editTrade(context.session.httpClient, leagueId, editing.tradeId, body, { version: editing.version, idempotencyKey })
+      : counterTradeId
       ? counterTrade(context.session.httpClient, leagueId, counterTradeId, body, idempotencyKey)
       : createTrade(context.session.httpClient, leagueId, body, idempotencyKey),
     onSuccess: (result) => {
-      navigate(routePaths.trade(leagueId, result.proposal.id));
+      const cleared = draftStorage.clear();
+      navigate(routePaths.trade(leagueId, result.proposal.id), { state: cleared ? null : { tradeDraftNotice: `${editing ? "Changes saved" : "Trade sent"}. This browser could not remove the saved draft.` } });
       if (counterTradeId) {
         void queryClient.invalidateQueries({ queryKey: transactionKeys.trade(leagueId, counterTradeId) });
         void queryClient.invalidateQueries({ queryKey: ["league", leagueId, "activity"] });
       }
+      if (editing) {
+        void queryClient.invalidateQueries({ queryKey: transactionKeys.trade(leagueId, editing.tradeId) });
+        void queryClient.invalidateQueries({ queryKey: ["league", leagueId, "activity"] });
+      }
       return queryClient.invalidateQueries({ queryKey: transactionKeys.trades(leagueId) });
     },
-    onError: () => { submissionPending.current = false; },
+    onError: () => {
+      submissionPending.current = false;
+      if (editing) void queryClient.invalidateQueries({ queryKey: transactionKeys.trade(leagueId, editing.tradeId), exact: true });
+    },
   });
+  const sides = [
+    { teamLabel: "Team A", teamId: proposer, team: proposerWorkspace.data?.team || context.teams.data?.find(team => team.id === proposer), workspace: proposerWorkspace.data, assets: proposingAssets, setAssets: setProposingAssets, pending: proposerWorkspace.isPending, error: proposerWorkspace.error },
+    { teamLabel: "Team B", teamId: receiving, team: receivingWorkspace.data?.team || context.teams.data?.find(team => team.id === receiving), workspace: receivingWorkspace.data, assets: receivingAssets, setAssets: setReceivingAssets, pending: Boolean(receiving) && receivingWorkspace.isPending, error: receivingWorkspace.error },
+  ];
+  function saveDraft() {
+    setDraftLoadError(null);
+    draftStorage.save({ proposingTeamId: proposer, receivingTeamId: receiving, proposingAssets, receivingAssets, ...(note ? { note } : {}) }, captureDraftAssetNames(sides));
+  }
+  async function restoreDraft(entry) {
+    setDraftLoadError(null);
+    const checked = await draftStorage.verify(entry);
+    if (checked.status !== "available") {
+      setDraftLoadError(new Error(checked.status === "unavailable" ? checked.reasons.join(" ")
+        : "Current asset availability could not be checked. Your saved draft is unchanged; try loading it again when rosters are available."));
+      return;
+    }
+    if (entry.format !== "two") { onLoadDraft?.(entry); return; }
+    const saved = entry.draft;
+    if (!context.managerControlledTeams.some(team => team.id === saved.proposingTeamId) || (saved.receivingTeamId && !context.teams.data.some(team => team.id === saved.receivingTeamId))) {
+      setDraftLoadError(new Error("A saved team is no longer available to this account. Choose current teams to start a new trade.")); return;
+    }
+    if ((counterTradeId || editing) && (saved.proposingTeamId !== proposer || saved.receivingTeamId !== receiving)) {
+      setDraftLoadError(new Error("This saved draft no longer matches this proposal’s teams.")); return;
+    }
+    setProposingTeamId(saved.proposingTeamId); setReceivingTeamId(saved.receivingTeamId);
+    setProposingAssets(saved.proposingAssets); setReceivingAssets(saved.receivingAssets); setClientError(null);
+    setNote(saved.note ?? "");
+    draftStorage.select(entry.id);
+    setReviewBody(null); mutation.reset(); onReviewChange(false);
+  }
+  const draftControls = { drafts: draftStorage.drafts, onRestore: restoreDraft, checkingDraft: draftStorage.checkingId,
+    onRemove: id => { setDraftLoadError(null); return draftStorage.clear(id); },
+    draftMessage: draftStorage.message, draftError: draftStorage.error || draftLoadError };
   if (context.teams.isPending) return <p>Loading trade teams…</p>;
   if (context.managerControlledTeams.length === 0) return <p>You do not currently control a team that can propose a trade.</p>;
   function buildSide(items) {
@@ -1137,9 +1110,11 @@ function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeI
     event.preventDefault();
     if (submissionPending.current || mutation.isPending) return;
     try {
-      if (counterTradeId) {
+      if (!proposer || !receiving) throw new Error("Choose both teams before previewing the trade.");
+      {
         for (const [assets, workspace] of [[proposingAssets, proposerWorkspace.data], [receivingAssets, receivingWorkspace.data]]) {
-          if (assets.some(asset => !(asset.type === "future_considerations" && asset.mode === "new") &&
+          assertDeadCapBudget(assets, workspace);
+          if (assets.some(asset => asset.type !== "dead_cap" &&
               !assetChoices(asset, workspace).some(({ id }) => id === asset.reference))) {
             throw new Error("An offered item is no longer available. Choose a replacement or remove it before sending.");
           }
@@ -1150,6 +1125,7 @@ function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeI
         receivingTeamId: receiving,
         proposingAssets: buildSide(proposingAssets),
         receivingAssets: buildSide(receivingAssets),
+        ...tradeNoteFields(note, editing),
       };
       setClientError(null);
       setReviewBody(body);
@@ -1160,63 +1136,45 @@ function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeI
     }
   }
   function send() {
-    if (submissionPending.current || mutation.isPending || !reviewBody) return;
+    if (submissionPending.current || mutation.isPending || !reviewBody || (editing && (!editing.canSave || isTradeVersionConflict(mutation.error)))) return;
     const fingerprint = JSON.stringify(reviewBody);
-    if (submission.current?.fingerprint !== fingerprint) submission.current = { fingerprint, idempotencyKey: key(counterTradeId ? "trade-counter" : "trade-proposal") };
+    if (submission.current?.fingerprint !== fingerprint) submission.current = { fingerprint, idempotencyKey: key(editing ? "trade-edit" : counterTradeId ? "trade-counter" : "trade-proposal") };
     submissionPending.current = true;
     mutation.mutate({ body: reviewBody, idempotencyKey: submission.current.idempotencyKey });
   }
   if (reviewBody) return <TradeProposalReview context={context} leagueId={leagueId} body={reviewBody}
-    teams={[proposer, receiving].map(id => context.teams.data.find(team => team.id === id)).filter(Boolean)}
+    teams={sides.map(side => side.team).filter(Boolean)}
     workspaces={[proposerWorkspace.data, receivingWorkspace.data]} workspacesFetching={proposerWorkspace.isFetching || receivingWorkspace.isFetching}
-    counterTradeId={counterTradeId} pending={mutation.isPending} error={clientError || proposerWorkspace.error || receivingWorkspace.error || mutation.error}
+    counterTradeId={counterTradeId} editing={editing} pending={mutation.isPending} error={clientError || proposerWorkspace.error || receivingWorkspace.error || mutation.error}
+    onSaveDraft={saveDraft} draftControls={draftControls} sides={sides} standingsRows={standings.data?.rows} toolbarTarget={toolbarTarget}
     onSubmit={send} onEdit={() => { setReviewBody(null); mutation.reset(); onReviewChange(false); }} />;
+  const previewAction = (atTop = false) => <button type="submit" form={formId} aria-label={atTop ? "Preview trade at top" : undefined} className={`hl-button hl-button--primary ${composerStyles.actionButton}`}
+    disabled={mutation.isPending || proposerWorkspace.isPending || receivingWorkspace.isPending || !receiving}>Preview trade</button>;
   return (
-    <form className="hl-surface hl-feature-form" style={card} onSubmit={submit}>
-      <h2>New trade proposal</h2>
+    <form id={formId} className={composerStyles.form} onSubmit={submit}>
       {counterTradeId && <p>Counter proposal: edit the offer below. Sending it will decline the original offer.</p>}
-      <div style={row}>
-        <label>Proposing team<br /><select style={input} value={proposer} disabled={Boolean(counterTradeId)} onChange={(e) => {
-          setProposingTeamId(e.target.value);
-          setReceivingTeamId("");
-          setProposingAssets([{ type: "player", reference: "" }]);
-          setReceivingAssets([{ type: "player", reference: "" }]);
-        }}>
-          {context.managerControlledTeams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-        </select></label>
-        <label>Receiving team<br /><select style={input} value={receiving} disabled={Boolean(counterTradeId)} onChange={(e) => {
-          setReceivingTeamId(e.target.value);
-          setReceivingAssets([{ type: "player", reference: "" }]);
-        }}>
-          {context.teams.data.filter(({ id }) => id !== proposer).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-        </select></label>
+      <TradeToolbar target={toolbarTarget} formatControl={formatControl} actions={previewAction(true)} onSave={saveDraft} {...draftControls} disabled={mutation.isPending} />
+      <div className={floorStyles.floorGrid}>
+        {sides.map((side, index) => <AssetEditor key={side.teamId || index} {...side}
+          label={index === 0 ? "Proposing team sends" : "Receiving team sends"}
+          selectionLabel={index === 0 ? "Proposing team" : "Receiving team"}
+          teamOptions={index === 0 ? context.managerControlledTeams : context.teams.data.filter(team => team.id !== proposer)}
+          teamSelectionDisabled={Boolean(counterTradeId || editing) || mutation.isPending}
+          onTeamChange={index === 0 ? id => { setProposingTeamId(id); setReceivingTeamId(""); setProposingAssets([]); setReceivingAssets([]); }
+            : id => { setReceivingTeamId(id); setReceivingAssets([]); }}
+          standingsRows={standings.data?.rows} />)}
       </div>
-      <div style={row}>
-        <AssetEditor
-          label="Proposing team sends"
-          assets={proposingAssets}
-          setAssets={setProposingAssets}
-          workspace={proposerWorkspace.data}
-          pending={proposerWorkspace.isPending}
-        />
-        <AssetEditor
-          label="Receiving team sends"
-          assets={receivingAssets}
-          setAssets={setReceivingAssets}
-          workspace={receivingWorkspace.data}
-          pending={receivingWorkspace.isPending}
-        />
-      </div>
-      <CapImpactSummary
+      <TradeImpactSummary sides={sides} teams={sides.map(side => side.team).filter(Boolean)}
         description="Conditional estimate for the assets shown. It follows the established Active-roster, retained-salary, buyout, and zero-cap asset rules; the final server acceptance preview remains authoritative."
         pendingText={
-          proposerWorkspace.isPending || receivingWorkspace.isPending
+          !receiving ? "Choose a receiving team to compare this trade."
+          : proposerWorkspace.isPending || receivingWorkspace.isPending
             ? "Loading current cap totals…"
             : proposerWorkspace.isError || receivingWorkspace.isError
               ? "One or more current cap totals could not be loaded. No missing value has been estimated."
               : draftCapPreview.message
         }
-        teams={[
+        capTeams={[
           {
             id: proposer,
             name:
@@ -1224,6 +1182,8 @@ function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeI
               context.teams.data?.find(({ id }) => id === proposer)?.name ||
               "Proposing team",
             ...draftCapPreview.teams[0],
+            ...(liveImpact.data && !liveImpact.isError && impactFingerprint === settledImpact ? capImpactTeam({ id: proposer,
+              workspace: proposerWorkspace.data, previewTeam: liveImpact.data.teams.find(team => team.teamId === proposer) }) : {}),
           },
           {
             id: receiving,
@@ -1232,25 +1192,33 @@ function NewTradeForm({ context, leagueId, initialProposal = null, counterTradeI
               context.teams.data?.find(({ id }) => id === receiving)?.name ||
               "Receiving team",
             ...draftCapPreview.teams[1],
+            ...(liveImpact.data && !liveImpact.isError && impactFingerprint === settledImpact ? capImpactTeam({ id: receiving,
+              workspace: receivingWorkspace.data, previewTeam: liveImpact.data.teams.find(team => team.teamId === receiving) }) : {}),
           },
         ]}
       />
-      <button className="hl-button hl-button--primary" disabled={mutation.isPending || proposerWorkspace.isPending || receivingWorkspace.isPending || !receiving}>Preview trade</button>
       {counterTradeId && <Link className="hl-button hl-button--quiet" to={routePaths.trade(leagueId, counterTradeId)}>Back to original offer</Link>}
       <ErrorMessage error={clientError || proposerWorkspace.error || receivingWorkspace.error || mutation.error} />
+      <TradeRosters sides={sides.filter(side => side.team)} standingsRows={standings.data?.rows} teams={context.teams.data} httpClient={context.session.httpClient} />
+      <TradeNoteField value={note} onChange={setNote} />
+      <div className={composerStyles.actionRow}>{previewAction()}</div>
+      {standings.isError && <p role="status">Standings are unavailable. Projected pick numbers will appear when standings load.</p>}
     </form>
   );
 }
 
-function TradeComposer({ context, leagueId, reviewing, onReviewChange, retryOnMount = true }) {
+function TradeComposer({ context, leagueId, onReviewChange, retryOnMount = true, toolbarTarget }) {
   const [format, setFormat] = useState("two");
+  const [loadedDraft, setLoadedDraft] = useState(null);
+  const loadDraft = entry => { setLoadedDraft(entry); setFormat(entry.format); onReviewChange(false); };
   if (context.teams.isPending) return <LoadingBlock>Loading trade teams…</LoadingBlock>;
-  return <>{!reviewing && <label className="hl-field hl-compact-filter">Trade format<select value={format} onChange={event => setFormat(event.target.value)}>
-    <option value="two">Two-team trade</option><option value="three">Three-team trade</option>
-  </select></label>}{format === "three" ? <ThreeTeamTradeForm context={context} leagueId={leagueId} AssetEditor={AssetEditor} assetChoices={assetChoices} ImpactPreview={DraftImpactPreview} ReviewScreen={TradeProposalReview} onReviewChange={onReviewChange} /> : <NewTradeForm context={context} leagueId={leagueId} onReviewChange={onReviewChange} retryOnMount={retryOnMount} />}</>;
+  const formatControl = <TradeFormatToggle value={format} onChange={value => { setLoadedDraft(null); setFormat(value); }} />;
+  const restored = { initialProposal: loadedDraft?.draft, initialDraftId: loadedDraft?.id, onLoadDraft: loadDraft };
+  return format === "three" ? <ThreeTeamTradeForm key={loadedDraft?.id || format} {...restored} context={context} leagueId={leagueId} AssetEditor={AssetEditor} assetChoices={assetChoices} ImpactPreview={DraftImpactPreview} ReviewScreen={TradeProposalReview} onReviewChange={onReviewChange} toolbarTarget={toolbarTarget} formatControl={formatControl} />
+    : <NewTradeForm key={loadedDraft?.id || format} {...restored} context={context} leagueId={leagueId} onReviewChange={onReviewChange} retryOnMount={retryOnMount} toolbarTarget={toolbarTarget} formatControl={formatControl} />;
 }
 
-function CounterTradeForm({ context, leagueId, tradeId, respondingTeamId, onReviewChange }) {
+function CounterTradeForm({ context, leagueId, tradeId, respondingTeamId, onReviewChange, toolbarTarget }) {
   const original = useQuery({
     ...tradeQuery(context.session.httpClient, leagueId, tradeId),
     enabled: context.session.status === "authenticated" && Boolean(context.league),
@@ -1265,17 +1233,60 @@ function CounterTradeForm({ context, leagueId, tradeId, respondingTeamId, onRevi
   } catch (error) {
     return <p role="alert">{error.message}</p>;
   }
-  if (initialProposal.participants) return <ThreeTeamTradeForm key={`${context.session.user.id}:${leagueId}:${tradeId}`} context={context} leagueId={leagueId} initialProposal={initialProposal} counterTradeId={tradeId} AssetEditor={AssetEditor} assetChoices={assetChoices} ImpactPreview={DraftImpactPreview} ReviewScreen={TradeProposalReview} onReviewChange={onReviewChange} />;
-  return <NewTradeForm key={`${context.session.user.id}:${leagueId}:${tradeId}`} context={context} leagueId={leagueId} initialProposal={initialProposal} counterTradeId={tradeId} onReviewChange={onReviewChange} />;
+  if (initialProposal.participants) return <ThreeTeamTradeForm key={`${context.session.user.id}:${leagueId}:${tradeId}`} context={context} leagueId={leagueId} initialProposal={initialProposal} counterTradeId={tradeId} AssetEditor={AssetEditor} assetChoices={assetChoices} ImpactPreview={DraftImpactPreview} ReviewScreen={TradeProposalReview} onReviewChange={onReviewChange} toolbarTarget={toolbarTarget} />;
+  return <NewTradeForm key={`${context.session.user.id}:${leagueId}:${tradeId}`} context={context} leagueId={leagueId} initialProposal={initialProposal} counterTradeId={tradeId} onReviewChange={onReviewChange} toolbarTarget={toolbarTarget} />;
+}
+
+function SenderTradeEditForm({ context, leagueId, tradeId, onReviewChange, toolbarTarget }) {
+  const original = useQuery({
+    ...tradeQuery(context.session.httpClient, leagueId, tradeId),
+    enabled: context.session.status === "authenticated" && Boolean(context.league),
+  });
+  if (context.teams.isPending) return <LoadingBlock>Loading the proposal’s teams…</LoadingBlock>;
+  if (context.teams.isError) return <ErrorMessage error={context.teams.error} />;
+  if (!original.data) return original.isError ? <ErrorMessage error={original.error} /> : <LoadingBlock>Loading the sent proposal…</LoadingBlock>;
+  return <SenderTradeEditor key={`${context.session.user.id}:${leagueId}:${tradeId}`} context={context} leagueId={leagueId} tradeId={tradeId}
+    original={original} onReviewChange={onReviewChange} toolbarTarget={toolbarTarget} />;
+}
+
+function SenderTradeEditor({ context, leagueId, tradeId, original, onReviewChange, toolbarTarget }) {
+  const [basis] = useState(() => original.data);
+  const [initiallyAllowed] = useState(() => canSenderEditTrade(original.data, {
+    userId: context.session.user?.id, managedTeamIds: context.managerControlledTeams.map(team => team.id),
+  }));
+  const nowMs = useCurrentTime();
+  const authority = { userId: context.session.user?.id, managedTeamIds: context.managerControlledTeams.map(team => team.id), nowMs };
+  if (basis.id !== tradeId || basis.leagueId !== leagueId || !initiallyAllowed) {
+    return <p role="alert">Only the original sender can edit a pending proposal before any recipient accepts it.</p>;
+  }
+  let initialProposal;
+  try { initialProposal = senderTradeDraft(basis); } catch (error) { return <ErrorMessage error={error} />; }
+  const canSave = !original.isError && !original.isFetching && original.data.version === basis.version && canSenderEditTrade(original.data, authority);
+  const editing = { tradeId, version: basis.version, canSave };
+  const shared = { context, leagueId, initialProposal, editing, onReviewChange, toolbarTarget };
+  return <>
+    <p>Editing this sent proposal. Participants stay the same; changes are saved only after review.</p>
+    {!canSave && <p className={composerStyles.senderEditNotice} role="alert">This proposal changed or can no longer be edited. Your edits are still here. Save a draft before refreshing the current proposal.</p>}
+    <p><Link to={routePaths.trade(leagueId, tradeId)}>View current proposal</Link></p>
+    {initialProposal.participants ? <ThreeTeamTradeForm {...shared} AssetEditor={AssetEditor} assetChoices={assetChoices} ImpactPreview={DraftImpactPreview} ReviewScreen={TradeProposalReview} />
+      : <NewTradeForm {...shared} />}
+  </>;
 }
 
 export function TradesPage() {
+  return <TradeOrientationGuard><TradesPageContent /></TradeOrientationGuard>;
+}
+
+function TradesPageContent() {
   const { leagueId } = useParams();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const counterTradeId = searchParams.get("counterTradeId");
+  const editTradeId = searchParams.get("editTradeId");
   const context = useLeagueContext(leagueId);
   const [status, setStatus] = useState("pending");
-  const reviewScope = `${context.session.user?.id}:${leagueId}:${counterTradeId || ""}:${searchParams.get("counterTeamId") || ""}`;
+  const [toolbarTarget, setToolbarTarget] = useState(null);
+  const reviewScope = `${context.session.user?.id}:${leagueId}:${editTradeId || counterTradeId || ""}:${searchParams.get("counterTeamId") || ""}`;
   const [reviewingScope, setReviewingScope] = useState(null);
   const reviewing = reviewingScope === reviewScope;
   const setReviewing = value => setReviewingScope(value ? reviewScope : null);
@@ -1294,6 +1305,12 @@ export function TradesPage() {
   const loadScope = `${context.session.user?.id}:${leagueId}:${context.league?.currentSeason?.id}`;
   const [readyScope, setReadyScope] = useState(null);
   const initialPending = context.teams.isPending || trades.isPending || workspaces.some((query) => query.isPending);
+  useEffect(() => {
+    if (location.hash !== "#trade-block" || initialPending || reviewing) return;
+    const panel = document.getElementById("trade-block");
+    panel?.scrollIntoView?.({ block: "start" });
+    panel?.focus({ preventScroll: true });
+  }, [location.hash, initialPending, reviewing, loadScope]);
   if (context.league && !initialPending && readyScope !== loadScope) setReadyScope(loadScope);
   const controlledIds = new Set(context.managerControlledTeams.map(team => team.id));
   const visible = (trades.data || []).filter((trade) =>
@@ -1316,10 +1333,12 @@ export function TradesPage() {
     <Surface><LoadingBlock>Loading trades…</LoadingBlock></Surface>
   </LeaguePageState>;
   return (
-    <LeaguePageState context={context} title="Trades">
-      {counterTradeId
-        ? <CounterTradeForm key={`${leagueId}:${counterTradeId}`} context={context} leagueId={leagueId} tradeId={counterTradeId} respondingTeamId={searchParams.get("counterTeamId")} onReviewChange={setReviewing} />
-        : <TradeComposer key={`${context.session.user?.id}:${leagueId}`} context={context} leagueId={leagueId} reviewing={reviewing} onReviewChange={setReviewing} retryOnMount={!workspaceReadsEnabled} />}
+    <TradeOfferContext.Provider value={{ trades: trades.data || [], managedTeamIds, leagueId }}>
+    <LeaguePageState context={context} title="Trades" className={composerStyles.page} headingActions={<div ref={setToolbarTarget} />}>
+      {editTradeId ? <SenderTradeEditForm context={context} leagueId={leagueId} tradeId={editTradeId} onReviewChange={setReviewing} toolbarTarget={toolbarTarget} />
+        : counterTradeId
+        ? <CounterTradeForm key={`${leagueId}:${counterTradeId}`} context={context} leagueId={leagueId} tradeId={counterTradeId} respondingTeamId={searchParams.get("counterTeamId")} onReviewChange={setReviewing} toolbarTarget={toolbarTarget} />
+        : <TradeComposer key={`${context.session.user?.id}:${leagueId}`} context={context} leagueId={leagueId} onReviewChange={setReviewing} retryOnMount={!workspaceReadsEnabled} toolbarTarget={toolbarTarget} />}
       {!reviewing && <>
       <TradeBlockPanel
         retryOnMount={!workspaceReadsEnabled}
@@ -1329,7 +1348,7 @@ export function TradesPage() {
         leagueId={leagueId}
         teams={context.teams.data || []}
       />
-      <label className="hl-field hl-compact-filter">Status <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Pending</option><option value="all">All non-expired</option></select></label>
+      <div className={floorStyles.toolbar} role="group" aria-label="Status">{[["pending", "Pending"], ["all", "All non-expired"]].map(([value, label]) => <button type="button" className="hl-button hl-button--quiet" key={value} aria-pressed={status === value} onClick={() => setStatus(value)}>{label}</button>)}</div>
       {trades.isPending ? <Surface><LoadingBlock>Loading trades…</LoadingBlock></Surface> : trades.isError ? <ErrorMessage error={trades.error} /> : visible.length === 0 ? <Surface><EmptyBlock title="No proposals in this view." /></Surface> : (
         <Surface><ul className="hl-trade-list">{visible.map((trade) => {
           const awaitingManagedTeam =
@@ -1353,6 +1372,8 @@ export function TradesPage() {
                       : trade.detailsVisible === false ? "Details private until execution"
                       : "Open proposal details"}
                   </small>
+                  {trade.detailsVisible !== false && trade.note && tradeTeams(trade).some(team => managedTeamIds.has(team.id)) &&
+                    <span className={composerStyles.listNote}>{trade.note}</span>}
                 </span>
                 <StatusBadge tone={awaitingManagedTeam || awaitingCommissioner ? "live" : "neutral"}>
                   {trade.status}
@@ -1366,6 +1387,7 @@ export function TradesPage() {
       <p className="hl-page-backlink"><Link to={routePaths.league(leagueId)}>Back to dashboard</Link></p>
       </>}
     </LeaguePageState>
+    </TradeOfferContext.Provider>
   );
 }
 
@@ -1373,34 +1395,28 @@ function tradeTeams(proposal) {
   return proposal?.participants?.map(p => ({ id: p.teamId, name: p.name })) || [proposal?.proposingTeam, proposal?.receivingTeam].filter(Boolean);
 }
 
-function AssetSummary({ asset, requestedRetention = null, destination = null, source = null }) {
+function AssetSummary({ asset, requestedRetention = null, destination = null, source = null, player = null, pick = null, standingsRows }) {
   const snapshot = asset.snapshot;
+  const contract = snapshot.contract || snapshot.fantasyElc;
+  const remainingYears = contract?.remainingYears;
+  const contractSalary = Number.isSafeInteger(contract?.aavCents)
+    ? Math.max(0, contract.aavCents - (contract.retainedAavCents || 0)) : null;
   let title = activityWords(asset.type);
   let description = "";
   switch (asset.type) {
     case "contract":
       title = snapshot.player?.name || "Player contract";
-      description = `${money(snapshot.contract?.aavCents || 0)} AAV · ${
-        snapshot.contract?.originalTermYears || 0
-      }-year original term · ${activityWords(
-        snapshot.ownership?.rosterCategory || "Rostered"
-      )}${
-        requestedRetention
-          ? ` · with ${money(
-              requestedRetention.snapshot.retainedAavCents || 0
-            )} retained salary`
-          : ""
-      }`;
+      description = activityWords(snapshot.ownership?.rosterCategory || "Rostered");
       break;
     case "prospect_right":
       title = snapshot.player?.name || "Prospect";
       description = snapshot.fantasyElc
-        ? `Signed prospect · ${money(snapshot.fantasyElc.aavCents)} fantasy ELC`
+        ? "Signed prospect · fantasy ELC"
         : "Unsigned prospect rights";
       break;
     case "draft_pick":
-      title = `${snapshot.targetSeasonLabel || "Future"} Round ${snapshot.roundNumber}`;
-      description = `Pick ${snapshot.positionNumber}`;
+      title = `${formatSeason(snapshot.targetSeasonLabel, "Future")} Round ${snapshot.roundNumber}`;
+      description = `${projectedPick(pick || { round: snapshot.roundNumber, originalTeam: snapshot.originalTeam }, standingsRows).label} · projected from current standings`;
       break;
     case "retention_obligation":
       title = `${snapshot.player?.name || "Player"} retained salary`;
@@ -1411,33 +1427,49 @@ function AssetSummary({ asset, requestedRetention = null, destination = null, so
       description = `${money(snapshot.retainedAavCents || 0)} retained on the included player contract`;
       break;
     case "buyout_obligation":
-      title = `${snapshot.player?.name || "Player"} buyout penalty`;
-      description = `${money(snapshot.annualPenaltyBasisCents || 0)} annual basis · ${snapshot.remainingYears ?? snapshot.years?.length ?? 0} remaining year(s)`;
+      title = "Dead cap";
+      description = "Historical buyout transfer";
+      break;
+    case "dead_cap":
+      title = "Dead cap";
+      description = snapshot.years?.map(year => `${formatSeason(year.seasonLabel)}: ${money(snapshot.annualAmountCents)}`).join(" · ") || "Same amount each year";
       break;
     case "future_consideration":
     case "future_consideration_instruction":
       title = "Future Considerations";
-      description = snapshot.description || "Future obligation";
+      description = snapshot.description || "Historical agreement";
       break;
     default:
       description = "Tradeable league asset";
   }
   if (asset.summaryLabel) {
-    title = asset.summaryLabel;
-    description = requestedRetention ? `With ${money(requestedRetention.snapshot.retainedAavCents)} retained salary` : "";
+    title = asset.summaryLabel.replace(/\s*\bAAV\b/gu, "");
+    description = "";
   }
+  const route = <>{destination && <p>To {destination}</p>}{source && <p>From {source}</p>}</>;
+  if (asset.type === "draft_pick") return <TradePickBadge
+    round={pick?.round ?? snapshot.roundNumber} seasonLabel={formatSeason(pick?.targetSeason?.label || snapshot.targetSeasonLabel, "Future")}
+    projection={projectedPick(pick || { round: snapshot.roundNumber, originalTeam: snapshot.originalTeam }, standingsRows)}
+    originalTeam={pick?.originalTeam || snapshot.originalTeam} label={title}><div className={comparisonStyles.assetNotes}>{route}</div></TradePickBadge>;
+  const isPlayer = ["contract", "prospect_right"].includes(asset.type);
+  const displayPlayer = player || snapshot.player;
   return (
-    <article className={`hl-trade-asset-card hl-trade-asset-card--${asset.type}`}>
-      <span className="hl-position-tag">
-        {requestedRetention
-          ? "Contract + retention"
-          : activityWords(asset.type)}
-      </span>
-      <strong><PlayerName playerId={snapshot.player?.id}>{title}</PlayerName></strong>
-      {destination && <p>To {destination}</p>}
-      {source && <p>From {source}</p>}
-      <p>{description}</p>
-    </article>
+    <TradeAssetCard name={isPlayer ? <PlayerName playerId={snapshot.player?.id}>{title}</PlayerName> : title} label={title}
+      nhlAbbreviation={isPlayer ? displayPlayer?.nhlTeamAbbreviation : undefined}
+      kind={isPlayer ? (asset.type === "prospect_right" ? "Prospect" : "Player") : ["dead_cap", "buyout_obligation"].includes(asset.type) ? "Dead cap" : activityWords(asset.type)}
+      footer={<div className={comparisonStyles.assetNotes}>{route}{description && <p>{description}</p>}</div>}>
+      {isPlayer && <p className={comparisonStyles.playerMeta}>{displayPlayer?.normalizedPosition || displayPlayer?.position || "—"} · {displayPlayer?.nhlTeamAbbreviation || "—"}{player?.age != null ? ` · ${player.age} yrs` : ""}</p>}
+      {["contract", "prospect_right"].includes(asset.type) && <TradeContractSummary
+        salaryCents={contractSalary}
+        years={remainingYears ?? contract?.originalTermYears}
+        termLabel={remainingYears == null ? "Original term" : "Remaining"}
+        unsigned={asset.type === "prospect_right" && !contract}
+      />}
+      {asset.type === "buyout_obligation" && <TradeContractSummary salaryCents={snapshot.annualPenaltyBasisCents} years={snapshot.remainingYears ?? snapshot.years?.length} />}
+      {asset.type === "dead_cap" && <TradeContractSummary salaryCents={snapshot.annualAmountCents} years={snapshot.termYears} />}
+      {isPlayer && <TradeRetentionBadge cents={requestedRetention?.snapshot.retainedAavCents} />}
+      {isPlayer && <PlayerMetrics player={player} salaryCents={Number.isSafeInteger(contractSalary) ? Math.max(0, contractSalary - (requestedRetention?.snapshot.retainedAavCents || 0)) : undefined} />}
+    </TradeAssetCard>
   );
 }
 
@@ -1475,127 +1507,143 @@ function groupRequestedRetention(assets) {
     }));
 }
 
-function TradeTeamPanel({ team, assets, teams = null, direction = "sends" }) {
+function TradeTeamPanel({ team, assets, teams = null, direction = "sends", workspaces = [], standingsRows }) {
   const groupedAssets = groupRequestedRetention(assets);
+  function summary({ asset, requestedRetention }) {
+    return <AssetSummary key={asset.id} asset={asset} requestedRetention={requestedRetention}
+      player={workspaces.flatMap(workspace => workspace?.players || []).find(player => player.playerId === asset.snapshot.player?.id || (asset.type === "contract" && player.contract?.id === asset.snapshot.contract?.id))}
+      pick={workspaces.flatMap(workspace => workspace?.draftPicks || []).find(pick => pick.id === asset.snapshot.id)} standingsRows={standingsRows}
+      destination={direction === "sends" ? teams?.find(team => team.id === asset.destinationTeamId)?.name : null}
+      source={direction === "receives" ? teams?.find(team => team.id === asset.sourceTeamId)?.name : null} />;
+  }
+  const cards = groupedAssets.filter(({ asset }) => asset.type !== "draft_pick");
+  const picks = groupedAssets.filter(({ asset }) => asset.type === "draft_pick");
   return (
-    <section className="hl-trade-team-panel" aria-label={`${team.name} ${direction}`}>
-      <h3>{team.name} {direction}</h3>
+    <section className={comparisonStyles.directionPanel} data-direction={direction} aria-label={`${team.name} ${direction}`}>
+      <header className={comparisonStyles.directionHeading}>
+        <h4><span aria-hidden="true">{direction === "sends" ? "↗" : "↙"}</span> {direction === "sends" ? "Sending" : "Receiving"}</h4>
+        <span>{groupedAssets.length} {groupedAssets.length === 1 ? "asset" : "assets"}</span>
+      </header>
       {assets.length === 0 ? (
         <p>{direction === "receives" ? "No assets received by this team." : "No assets from this team."}</p>
       ) : (
-        <div className="hl-trade-asset-list">
-          {groupedAssets.map(({ asset, requestedRetention }) => (
-            <AssetSummary
-              key={asset.id}
-              asset={asset}
-              requestedRetention={requestedRetention}
-              destination={direction === "sends" ? teams?.find(team => team.id === asset.destinationTeamId)?.name : null}
-              source={direction === "receives" ? teams?.find(team => team.id === asset.sourceTeamId)?.name : null}
-            />
-          ))}
-        </div>
+        <>{cards.length > 0 && <div className={comparisonStyles.cards}>{cards.map(summary)}</div>}
+          {picks.length > 0 && <div className={comparisonStyles.picks} aria-label={`${team.name} ${direction} draft picks`}>{picks.map(summary)}</div>}</>
       )}
     </section>
   );
 }
 
-function TradeBreakdown({ teams, assets, label = "Trade breakdown" }) {
-  return <div className={comparisonStyles.comparison} role="group" aria-label={label}>
-    <p className={comparisonStyles.columnHeading}>Sending</p>
-    <p className={comparisonStyles.columnHeading}>Receiving</p>
-    {teams.map(team => <Fragment key={team.id}>
-      <TradeTeamPanel team={team} teams={teams} assets={assets.filter(asset => asset.sourceTeamId === team.id)} />
-      <TradeTeamPanel team={team} teams={teams} direction="receives" assets={assets.filter(asset => asset.destinationTeamId === team.id)} />
-    </Fragment>)}
+function teamResponse(proposal, teamId) {
+  if (!proposal || proposal.detailsVisible === false) return null;
+  const decision = proposal.participants?.find(participant => participant.teamId === teamId)?.decision;
+  if (decision === "accepted" || decision === "declined") return decision;
+  if (decision === "pending") return proposal.storageStatus === "proposed" ? "pending" : null;
+  if (teamId === proposal.proposingTeam.id) return "accepted";
+  if (["accepted", "completed", "reversed", "awaiting_commissioner_approval"].includes(proposal.storageStatus)) return "accepted";
+  if (proposal.storageStatus === "declined") return "declined";
+  return proposal.storageStatus === "proposed" ? "pending" : null;
+}
+
+function TradeBreakdown({ teams, assets, label = "Trade breakdown", workspaces = [], standingsRows, proposal }) {
+  return <div className={comparisonStyles.comparison} data-sides={teams.length} style={{ "--trade-sides": teams.length }} role="group" aria-label={label}>
+    {teams.map(team => <article key={team.id} className={comparisonStyles.teamGroup} style={teamColourStyle(team)}>
+      <TradeTeamHeading team={team} response={teamResponse(proposal, team.id)} />
+      <div className={comparisonStyles.directions}>
+        <TradeTeamPanel team={team} teams={teams} workspaces={workspaces} standingsRows={standingsRows} assets={assets.filter(asset => asset.sourceTeamId === team.id)} />
+        <TradeTeamPanel team={team} teams={teams} workspaces={workspaces} standingsRows={standingsRows} direction="receives" assets={assets.filter(asset => asset.destinationTeamId === team.id)} />
+      </div>
+    </article>)}
   </div>;
 }
 
-function TradeProposalReview({ context, leagueId, body, teams, workspaces, workspacesFetching, counterTradeId, pending, error, onEdit, onSubmit }) {
+function TradeProposalReview({ context, leagueId, body, teams, workspaces, workspacesFetching, counterTradeId, editing, pending, error, onEdit, onSubmit, onSaveDraft, draftControls, sides, standingsRows, toolbarTarget }) {
   const heading = useRef(null);
-  useEffect(() => { heading.current?.focus(); heading.current?.scrollIntoView?.({ block: "start" }); }, []);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    (toolbarTarget?.closest(".hl-page-heading") || heading.current)?.scrollIntoView?.({ block: "start" });
+  }, [toolbarTarget]);
   let assets, assetError;
   try { assets = draftReviewAssets(body, workspaces, leagueId); } catch (caught) { assetError = caught; }
   const teamIds = body.participants?.map(p => p.teamId) || [body.proposingTeamId, body.receivingTeamId];
   if (teams.length !== teamIds.length || teamIds.some(id => !teams.some(team => team.id === id))) {
     assetError = new Error("The selected teams could not be loaded. Return to the editor and try again.");
   }
+  const { note, ...previewTerms } = body;
   const preview = useQuery({
-    ...draftTradePreviewQuery(context.session.httpClient, leagueId, context.session.user?.id, body),
+    ...draftTradePreviewQuery(context.session.httpClient, leagueId, context.session.user?.id, previewTerms),
     enabled: Boolean(!assetError && context.league && context.session.status === "authenticated"),
   });
-  return <Surface className="hl-trade-detail">
+  const reviewActions = (atTop = false) => <>
+    <button type="button" aria-label={atTop ? "Edit trade at top" : undefined} className={`hl-button hl-button--quiet ${composerStyles.actionButton}`} disabled={pending} onClick={onEdit}>Edit trade</button>
+    <button type="button" aria-label={atTop ? (editing ? "Save changes at top" : counterTradeId ? "Submit counter proposal at top" : "Send trade at top") : undefined} className={`hl-button hl-button--primary ${composerStyles.actionButton}`} disabled={pending || workspacesFetching || Boolean(assetError) || !preview.data || preview.isFetching || preview.isError || (editing && (!editing.canSave || isTradeVersionConflict(error)))} onClick={onSubmit}>
+      {pending ? (editing ? "Saving…" : "Sending…") : editing ? "Save changes" : counterTradeId ? "Submit counter proposal" : "Send trade"}
+    </button>
+  </>;
+  return <Surface className={`hl-trade-detail ${comparisonStyles.review}`}>
+    <TradeToolbar target={toolbarTarget} actions={reviewActions(true)} onSave={onSaveDraft} {...draftControls} disabled={pending} />
     <h2 tabIndex={-1} ref={heading}>Review trade</h2>
-    <h3>{teams.map(team => team.name).join(" ↔ ")}</h3>
-    <p>This offer has not been sent. Review what each team sends and receives before submitting.</p>
+    <p>{editing ? "Review your changes to the sent proposal. Save changes updates this same proposal." : "This offer has not been sent. Review what each team sends and receives before submitting."}</p>
     {counterTradeId && <p>The original offer stays unchanged until you submit this counter proposal.</p>}
-    {assets && <TradeBreakdown teams={teams} assets={assets} />}
+    <TradeNote note={note} />
+    {assets && <TradeBreakdown teams={teams} assets={assets} workspaces={workspaces} standingsRows={standingsRows} />}
     {preview.isPending && !assetError && <LoadingBlock>Calculating cap and roster impact…</LoadingBlock>}
-    {preview.data && !preview.isError && <DraftImpactPreview preview={preview.data} teams={teams} />}
+    {preview.data && !preview.isError && <DraftImpactPreview preview={preview.data} teams={teams} sides={sides} />}
     {preview.isFetching && preview.data && <LoadingBlock>Updating cap and roster impact…</LoadingBlock>}
-    <ErrorMessage error={assetError || preview.error || error} />
+    <ErrorMessage error={editing && isTradeVersionConflict(error) ? new Error("This proposal changed. Your edits are preserved. Refresh the current proposal and review its terms before editing again.") : assetError || preview.error || error} />
     {preview.isError && <button type="button" className="hl-button hl-button--quiet" disabled={preview.isFetching} onClick={() => preview.refetch()}>Retry preview</button>}
-    <div className="hl-button-row">
-      <button type="button" className="hl-button hl-button--quiet" disabled={pending} onClick={onEdit}>Edit trade</button>
-      <button type="button" className="hl-button hl-button--primary" disabled={pending || workspacesFetching || Boolean(assetError) || !preview.data || preview.isFetching || preview.isError} onClick={onSubmit}>
-        {pending ? "Sending…" : counterTradeId ? "Submit counter proposal" : "Submit trade"}
-      </button>
-    </div>
+    <div className={composerStyles.actionRow}>{reviewActions()}</div>
+    <p>Pick numbers are standings projections. * marks bottom-half first-round picks subject to the lottery.</p>
   </Surface>;
 }
 
 function tradeIssueDescription(issue, count) {
   const counts = Number.isSafeInteger(issue.count) && Number.isSafeInteger(issue.limit)
-    ? ` (${issue.count}/${issue.limit})` : "";
+    ? ` ${issue.count}/${issue.limit}` : " over limit";
   switch (issue.code) {
-    case "ACTIVE_FORWARD_LIMIT_EXCEEDED": return "Too many active forwards" + counts + ".";
-    case "ACTIVE_DEFENCE_LIMIT_EXCEEDED": return "Too many active defence players" + counts + ".";
-    case "BENCH_LIMIT_EXCEEDED": return "Too many players on the bench" + counts + ".";
-    case "INJURED_RESERVE_LIMIT_EXCEEDED": return "Too many players on injured reserve" + counts + ".";
+    case "ACTIVE_FORWARD_LIMIT_EXCEEDED": return "Active F" + counts;
+    case "ACTIVE_DEFENCE_LIMIT_EXCEEDED": return "Active D" + counts;
+    case "BENCH_LIMIT_EXCEEDED": return "Bench" + counts;
+    case "INJURED_RESERVE_LIMIT_EXCEEDED": return "IR" + counts;
     case "SALARY_CAP_EXCEEDED": return Number.isSafeInteger(issue.usageCents) && Number.isSafeInteger(issue.limitCents)
-      ? `Salary cap exceeded: ${money(issue.usageCents)} used against a ${money(issue.limitCents)} cap.`
-      : "Salary cap exceeded.";
-    case "NORMAL_ROSTER_SLOT_UNPLACED": return `${count} ${count === 1 ? "player needs" : "players need"} an available, eligible roster slot.`;
-    case "BENCH_AAV_LIMIT_EXCEEDED": return `${count} benched ${count === 1 ? "player exceeds" : "players exceed"} the bench salary limit.`;
-    case "ROSTER_SLOT_COLLISION": return "Multiple players occupy the same roster slot.";
-    case "ROSTERED_CONTRACT_INVALID": return "A rostered player needs a valid current contract.";
-    case "RETENTION_SLOT_LIMIT_EXCEEDED": return "Too many retained-salary obligations" + counts + ".";
+      ? `Cap ${money(issue.usageCents).replace(/\.00$/u, "")}/${money(issue.limitCents).replace(/\.00$/u, "")}`
+      : "Cap exceeded";
+    case "NORMAL_ROSTER_SLOT_UNPLACED": return `${count} unplaced ${count === 1 ? "player" : "players"}`;
+    case "BENCH_AAV_LIMIT_EXCEEDED": return `${count} over bench salary limit`;
+    case "ROSTER_SLOT_COLLISION": return "Roster slot conflict";
+    case "ROSTERED_CONTRACT_INVALID": return "Invalid player contract";
+    case "RETENTION_SLOT_LIMIT_EXCEEDED": return "Retention slots" + counts;
     default: return activityWords(issue.code);
   }
 }
 
-function AcceptancePreview({ preview, proposal }) {
-  const names = new Map(tradeTeams(proposal).map((team) => [team.id, team.name]));
-  return <div className="hl-acceptance-preview" aria-label="Acceptance preview">
-    <p>{preview.generallyIllegal
-      ? "This trade would leave at least one roster generally illegal."
-      : "No roster warning was found during the preview."}</p>
-    <div className="hl-trade-team-preview">
-      {preview.teams.map((team) => {
+function AcceptancePreview({ preview, proposal, teams = tradeTeams(proposal) }) {
+  const names = new Map([...tradeTeams(proposal), ...teams].map((team) => [team.id, team.name]));
+  const order = new Map(teams.map((team, index) => [team.id, index]));
+  const orderedPreview = [...preview.teams].sort((left, right) =>
+    (order.get(left.teamId) ?? teams.length) - (order.get(right.teamId) ?? teams.length));
+  return <div className={comparisonStyles.rosterWarnings} aria-label="Acceptance preview">
+      {orderedPreview.map((team) => {
         const groups = new Map();
         for (const issue of team.issues) {
           const group = groups.get(issue.code) || [];
           if (!group.some((item) => JSON.stringify(item) === JSON.stringify(issue))) group.push(issue);
           groups.set(issue.code, group);
         }
-        const counts = team.rosterCounts;
-        return <article key={team.teamId}>
-          <h3>{names.get(team.teamId)}</h3>
-          <strong>{team.generallyIllegal ? "Roster issue found" : "No roster issue"}</strong>
-          {Number.isSafeInteger(counts?.activeForwards) && <p>
-            After trade: {counts.activeForwards} active forwards · {counts.activeDefence} active defence · {counts.bench} bench · {counts.injuredReserve} injured reserve · {counts.prospects} prospects
-          </p>}
-          {groups.size > 0 && <ul>{[...groups].map(([code, issues]) => <li key={code}>{tradeIssueDescription(issues[0], issues.length)}</li>)}</ul>}
+        return <article key={team.teamId} className={team.generallyIllegal ? comparisonStyles.warningRow : comparisonStyles.clearRow} aria-label={`${names.get(team.teamId) || "Team"} roster warnings`}>
+          <strong>{names.get(team.teamId) || "Team"}</strong>
+          <span>{groups.size > 0 ? [...groups].map(([, issues]) => tradeIssueDescription(issues[0], issues.length)).join(" · ")
+            : team.generallyIllegal ? "Roster issue found" : "No roster issue"}</span>
         </article>;
       })}
-    </div>
   </div>;
 }
 
-function DraftImpactPreview({ preview, teams }) {
+function DraftImpactPreview({ preview, teams, sides = [] }) {
   return <section aria-label="Draft impact preview">
-    <CapImpactSummary description="Current and projected totals include every asset in this offer, retained salary and transferred obligations."
-      teams={teams.map(team => capImpactTeam({ id: team.id, name: team.name, previewTeam: preview.teams.find(p => p.teamId === team.id) }))} />
-    <AcceptancePreview preview={preview} proposal={{ participants: teams.map(team => ({ teamId: team.id, name: team.name })) }} />
+    <TradeImpactSummary teams={teams} sides={sides} description="Current and projected totals include every asset in this offer, retained salary and transferred obligations."
+      capTeams={teams.map(team => capImpactTeam({ id: team.id, name: team.name, previewTeam: preview.teams.find(p => p.teamId === team.id) }))} />
+    <AcceptancePreview preview={preview} teams={teams} proposal={{ participants: teams.map(team => ({ teamId: team.id, name: team.name })) }} />
     <p>These totals are checked again when the trade is accepted.</p>
   </section>;
 }
@@ -1603,6 +1651,7 @@ function DraftImpactPreview({ preview, teams }) {
 function tradeHistorySummary(event, proposal) {
   const respondingName = tradeTeams(proposal).find(team => team.id === event.metadata?.respondingTeamId)?.name || proposal.receivingTeam.name;
   switch (event.type) {
+    case "proposal_edited": return `${proposal.proposingTeam.name} edited the proposal.`;
     case "participant_accepted": return `${respondingName} accepted. Waiting for the remaining team.`;
     case "proposal_created":
       return `${proposal.proposingTeam.name} sent the proposal to ${tradeTeams(proposal).filter(team => team.id !== proposal.proposingTeam.id).map(team => team.name).join(" and ")}.`;
@@ -1627,9 +1676,16 @@ function tradeHistorySummary(event, proposal) {
 }
 
 export function TradeDetailPage() {
+  return <TradeOrientationGuard><TradeDetailPageContent /></TradeOrientationGuard>;
+}
+
+function TradeDetailPageContent() {
+  const location = useLocation();
   const { leagueId, tradeId } = useParams();
   const navigate = useNavigate();
   const context = useLeagueContext(leagueId);
+  const nowMs = useCurrentTime();
+  const standings = useTradeStandings(context, leagueId);
   const queryClient = useQueryClient();
   const trade = useQuery({
     ...tradeQuery(context.session.httpClient, leagueId, tradeId),
@@ -1680,10 +1736,10 @@ export function TradeDetailPage() {
     ]);
   };
   const previewAcceptance = useMutation({ mutationFn: () => previewTradeAcceptance(context.session.httpClient, leagueId, tradeId), onSuccess: setAcceptancePreview });
-  const command = useMutation({ mutationFn: ({ action }) => {
-    const request = `${leagueId}:${tradeId}:${proposal.version}:${action}:${respondingTeamId || ""}`;
+  const command = useMutation({ mutationFn: ({ action, version = proposal.version, teamId = respondingTeamId }) => {
+    const request = `${leagueId}:${tradeId}:${version}:${action}:${teamId || ""}`;
     if (!commandKeys.current.has(request)) commandKeys.current.set(request, key(`trade-${action}`));
-    return ({ accept: acceptTrade, approve: approveTrade, decline: declineTrade, cancel: cancelTrade, acknowledge: acknowledgeTrade }[action])(context.session.httpClient, leagueId, tradeId, commandKeys.current.get(request), respondingTeamId);
+    return ({ accept: acceptTrade, approve: approveTrade, decline: declineTrade, cancel: cancelTrade, acknowledge: acknowledgeTrade }[action])(context.session.httpClient, leagueId, tradeId, commandKeys.current.get(request), teamId, version);
   }, onSuccess: refresh });
   const previewReversal = useMutation({ mutationFn: () => previewTradeReversal(context.session.httpClient, leagueId, tradeId), onSuccess: (data) => setReversalPreview(data.preview) });
   const recovery = useMutation({ mutationFn: (action) => recoverTrade(context.session.httpClient, leagueId, tradeId, action, key(`trade-${action}`)), onSuccess: refresh });
@@ -1692,19 +1748,21 @@ export function TradeDetailPage() {
     context.managerControlledTeams.map(({ id }) => id)
   );
   const pending = proposal?.storageStatus === "proposed";
+  const canEdit = canSenderEditTrade(proposal, { userId: context.session.user?.id, managedTeamIds: [...managedIds], nowMs });
+  const retiredAssets = proposal?.assets?.some(asset => asset.type.startsWith("future_consideration") || asset.type === "buyout_obligation");
   const awaitingCommissionerApproval =
     proposal?.storageStatus === "awaiting_commissioner_approval";
   const invitedParticipant = ownParticipant && ownParticipant.teamId !== proposal.proposingTeam.id;
   const canRespond = detailsVisible && pending && (proposal.participants ? invitedParticipant && ownParticipant.decision === "pending" : managedIds.has(proposal.receivingTeam.id));
   const canCounter = proposal?.participants ? ownParticipant && (proposal.storageStatus === "declined" || (pending && invitedParticipant)) : canRespond;
   const canAcknowledge = ownParticipant && proposal.storageStatus === "declined" && ownParticipant.acknowledgedAtMs === null;
-  const canApprove = detailsVisible && awaitingCommissionerApproval && commissioner;
+  const canApprove = detailsVisible && awaitingCommissionerApproval && commissioner && !retiredAssets;
   const canCancel =
     (pending || awaitingCommissionerApproval) &&
     managedIds.has(proposal.proposingTeam.id);
-  const canInspectAcceptance = detailsVisible && (pending || awaitingCommissionerApproval) &&
+  const canInspectAcceptance = detailsVisible && !retiredAssets && (pending || awaitingCommissionerApproval) &&
     (proposal?.participants ? invitedParticipant : managedIds.has(proposal?.receivingTeam?.id));
-  const canInspectProposer = detailsVisible && (pending || awaitingCommissionerApproval) &&
+  const canInspectProposer = detailsVisible && !retiredAssets && (pending || awaitingCommissionerApproval) &&
     managedIds.has(proposal?.proposingTeam?.id) && !canInspectAcceptance;
   const acceptanceQuery = useQuery({
     queryKey: [...transactionKeys.trade(leagueId, tradeId), "acceptance-preview", proposal?.version, respondingTeamId, context.session.user?.id],
@@ -1731,41 +1789,63 @@ export function TradeDetailPage() {
   });
   const acceptancePreview = canInspectAcceptance ? (acceptanceQuery.isError ? null : acceptanceQuery.data) : approvalPreview;
   const impactPreview = acceptancePreview || (canInspectProposer && !proposerImpact.isError ? proposerImpact.data : null);
+  const detailWorkspaces = [proposingWorkspace.data, receivingWorkspace.data, thirdWorkspace.data];
+  const teamPriority = team => team.id === respondingTeamId ? 2 : managedIds.has(team.id) ? 1 : 0;
+  const displayTeams = proposal ? tradeTeams(proposal)
+    .map(team => context.teams.data?.find(item => item.id === team.id) || team)
+    .sort((a, b) => teamPriority(b) - teamPriority(a)) : [];
+  let detailPerformance;
+  try {
+    detailPerformance = proposalPerformanceSides(proposal, detailWorkspaces);
+  } catch {
+    // An incomplete legacy offer can still be read without inventing a projection.
+    detailPerformance = { sides: displayTeams.map(team => ({ teamId: team.id, workspace: detailWorkspaces.find(workspace => workspace?.team.id === team.id), assets: [] })), showProjection: false };
+  }
+  const responseActions = (atTop = false) => (canRespond || canCounter) && <>
+    {canRespond && <button type="button" aria-label={atTop ? "Accept at top" : undefined} className={`hl-button hl-button--primary ${composerStyles.actionButton}`}
+      disabled={retiredAssets || command.isPending || !acceptancePreview || acceptanceQuery.isFetching || acceptanceQuery.isError || isTradeVersionConflict(command.error)}
+      onClick={() => command.mutate({ action: "accept", version: proposal.version, teamId: respondingTeamId })}>Accept</button>}
+    {(canRespond || (pending && invitedParticipant)) && <button type="button" aria-label={atTop ? "Decline at top" : undefined} className={`hl-button hl-button--quiet ${composerStyles.actionButton}`}
+      disabled={command.isPending} onClick={() => command.mutate({ action: "decline" })}>Decline</button>}
+    <button type="button" aria-label={atTop ? "Counter at top" : undefined} className={`hl-button hl-button--quiet ${composerStyles.actionButton}`} disabled={command.isPending}
+      onClick={() => navigate(`${routePaths.leagueTrades(leagueId)}?counterTradeId=${encodeURIComponent(tradeId)}${respondingTeamId ? `&counterTeamId=${encodeURIComponent(respondingTeamId)}` : ""}`)}>Counter</button>
+    {canAcknowledge && <button type="button" aria-label={atTop ? "OK at top" : undefined} className={`hl-button hl-button--primary ${composerStyles.actionButton}`} disabled={command.isPending}
+      onClick={() => command.mutate({ action: "acknowledge" }, { onSuccess: () => navigate(routePaths.leagueTrades(leagueId)) })}>OK</button>}
+  </>;
   return (
-    <LeaguePageState context={context} title="Trade proposal">
-      {trade.isPending ? <Surface><LoadingBlock>Loading trade…</LoadingBlock></Surface> : trade.isError ? <ErrorMessage error={trade.error} /> : <Surface className="hl-trade-detail">
-        <h2>{tradeTeams(proposal).map(team => team.name).join(" ↔ ")}</h2>
+    <LeaguePageState context={context} title="Trade proposal" headingActions={(canEdit || responseActions(true)) && <div className={composerStyles.controls}>
+      {canEdit && <button type="button" className={`hl-button hl-button--primary ${composerStyles.actionButton}`} disabled={command.isPending}
+        onClick={() => navigate(`${routePaths.leagueTrades(leagueId)}?editTradeId=${encodeURIComponent(tradeId)}`)}>Edit trade</button>}
+      {responseActions(true)}
+    </div>}>
+      {location.state?.tradeDraftNotice && <p role="status">{location.state.tradeDraftNotice}</p>}
+      {detailsVisible && proposal?.senderEdit?.editCount > 0 && <p className={composerStyles.senderEditNotice} role="status">Edited by sender since original proposal</p>}
+      {trade.isPending ? <Surface><LoadingBlock>Loading trade…</LoadingBlock></Surface> : trade.isError ? <ErrorMessage error={trade.error} /> : <Surface className={`hl-trade-detail ${comparisonStyles.review}`}>
+        <h2>{detailsVisible ? "Trade details" : tradeTeams(proposal).map(team => team.name).join(" ↔ ")}</h2>
         <p><StatusBadge>{proposal.status}</StatusBadge> Created {time(proposal.createdAtMs)}.</p>
         {!detailsVisible ? <div className="hl-trade-action" role="status">
           <h3>Trade details are private until execution</h3>
           <p>Only the participating teams can see the offered assets. The league will see the full trade after it is executed.</p>
         </div> : <>
+        {displayTeams.some(team => managedIds.has(team.id)) && <TradeNote note={proposal.note} sender={proposal.proposingTeam.name} />}
         {ownParticipants.length > 1 && <label className="hl-field">Respond as
           <select aria-label="Respond as" value={respondingTeamId} disabled={command.isPending} onChange={event => { setSelectedResponseTeam(event.target.value); command.reset(); setAcceptancePreview(null); }}>
             {ownParticipants.map(p => <option key={p.teamId} value={p.teamId}>{p.name}</option>)}
           </select>
         </label>}
-        {proposal.participants && <ul aria-label="Team responses">{proposal.participants.map(p => <li key={p.teamId}><strong>{p.name}</strong>: {p.decision === "accepted" ? "Accepted" : p.decision === "declined" ? "Declined" : proposal.storageStatus === "declined" ? "Trade rejected" : "Awaiting response"}</li>)}</ul>}
         {proposal.participants && proposal.storageStatus === "declined" && <p role="status">This trade was declined. It cannot be accepted. You can send a counter proposal or press OK to clear it from your pending trades.</p>}
         {pending && invitedParticipant && ownParticipant.decision === "accepted" && <p role="status">You accepted. Waiting for the remaining team; no assets have moved.</p>}
-        {awaitingCommissionerApproval && (
+        {awaitingCommissionerApproval && !retiredAssets && (
           <p className="hl-form-message is-warning" role="status">
             All invited teams accepted this proposal. No assets move until a commissioner reviews and approves it.
           </p>
         )}
-        {proposal.participants ? (
-          <TradeBreakdown teams={tradeTeams(proposal)} assets={proposal.assets} label="Three-team trade breakdown" />
-        ) : (
-          <div className="hl-trade-team-grid">
-            {tradeTeams(proposal).map(team => <TradeTeamPanel key={team.id} team={team} assets={proposal.assets.filter(asset => asset.sourceTeamId === team.id)} />)}
-          </div>
-        )}
-        <CapImpactSummary
-          description={
-            impactPreview
-              ? "Projected totals come from the server’s trade preview and include retained salary and transferred obligations."
-              : canInspectAcceptance || canInspectProposer ? "Calculating the teams’ cap and roster impact…" : "Current totals come from live rosters."
-          }
+        <TradeBreakdown teams={displayTeams} assets={proposal.assets} label={proposal.participants ? "Three-team trade breakdown" : "Trade breakdown"} workspaces={detailWorkspaces} standingsRows={standings.data?.rows} proposal={proposal} />
+        <TradeImpactSummary
+          teams={displayTeams}
+          sides={detailPerformance.sides}
+          showProjection={pending || awaitingCommissionerApproval}
+          showPerformanceProjection={detailPerformance.showProjection}
           pendingText={
             proposingWorkspace.isPending || receivingWorkspace.isPending || (thirdTeam && thirdWorkspace.isPending)
               ? "Loading current cap totals…"
@@ -1775,27 +1855,11 @@ export function TradeDetailPage() {
                   ? null
                   : "Change and projected cap are unavailable until the server previews acceptance."
           }
-          teams={[
-            ...(thirdTeam ? [capImpactTeam({ id: thirdTeam.teamId, name: thirdTeam.name, previewTeam: impactPreview?.teams.find(team => team.teamId === thirdTeam.teamId), workspace: thirdWorkspace.data })] : []),
-            capImpactTeam({
-              id: proposal.proposingTeam.id,
-              name: proposal.proposingTeam.name,
-              previewTeam: impactPreview?.teams.find(
-                ({ teamId }) => teamId === proposal.proposingTeam.id
-              ),
-              workspace: proposingWorkspace.data,
-            }),
-            capImpactTeam({
-              id: proposal.receivingTeam.id,
-              name: proposal.receivingTeam.name,
-              previewTeam: impactPreview?.teams.find(
-                ({ teamId }) => teamId === proposal.receivingTeam.id
-              ),
-              workspace: receivingWorkspace.data,
-            }),
-          ]}
+          capTeams={displayTeams.map(team => capImpactTeam({ id: team.id, name: team.name,
+            previewTeam: impactPreview?.teams.find(item => item.teamId === team.id),
+            workspace: detailWorkspaces.find(workspace => workspace?.team.id === team.id) }))}
         />
-        {!canRespond && !canApprove && impactPreview && <AcceptancePreview preview={impactPreview} proposal={proposal} />}
+        {!canRespond && !canApprove && impactPreview && <AcceptancePreview preview={impactPreview} proposal={proposal} teams={displayTeams} />}
         {canInspectProposer && <>
           <ErrorMessage error={proposerImpact.error} />
           {proposerImpact.isError && <button type="button" className="hl-button hl-button--quiet" onClick={() => proposerImpact.refetch()}>Retry preview</button>}
@@ -1806,26 +1870,20 @@ export function TradeDetailPage() {
         </>}
         {canRespond && <div className="hl-trade-action">
           {acceptanceQuery.isFetching && <LoadingBlock>Checking current cap and roster placement…</LoadingBlock>}
-          {acceptancePreview && <AcceptancePreview preview={acceptancePreview} proposal={proposal} />}
-          <div className="hl-button-row">
-            <button className="hl-button hl-button--primary" disabled={command.isPending || !acceptancePreview || acceptanceQuery.isFetching || acceptanceQuery.isError} onClick={() => command.mutate({ action: "accept" })}>Confirm</button>
-            <button className="hl-button hl-button--quiet" disabled={command.isPending} onClick={() => command.mutate({ action: "decline" })}>Decline</button>
-            <button className="hl-button hl-button--quiet" disabled={command.isPending} onClick={() => navigate(`${routePaths.leagueTrades(leagueId)}?counterTradeId=${encodeURIComponent(tradeId)}${respondingTeamId ? `&counterTeamId=${encodeURIComponent(respondingTeamId)}` : ""}`)}>Counter Proposal</button>
-          </div>
-          <ErrorMessage error={acceptanceQuery.error || command.error} />
+          {acceptancePreview && <AcceptancePreview preview={acceptancePreview} proposal={proposal} teams={displayTeams} />}
+          <ErrorMessage error={isTradeVersionConflict(command.error) ? new Error("The proposal changed. Refresh it and review the current terms before accepting.") : acceptanceQuery.error || command.error} />
+          {isTradeVersionConflict(command.error) && <button type="button" className="hl-button hl-button--quiet" onClick={async () => { await refresh(); command.reset(); }}>Refresh proposal</button>}
           {acceptanceQuery.isError && <button type="button" className="hl-button hl-button--quiet" onClick={() => acceptanceQuery.refetch()}>Retry preview</button>}
         </div>}
-        {canCounter && !canRespond && <div className="hl-button-row">
-          {pending && invitedParticipant && <button className="hl-button hl-button--quiet" disabled={command.isPending} onClick={() => command.mutate({ action: "decline" })}>Decline</button>}
-          <button className="hl-button hl-button--quiet" disabled={command.isPending} onClick={() => navigate(`${routePaths.leagueTrades(leagueId)}?counterTradeId=${encodeURIComponent(tradeId)}${respondingTeamId ? `&counterTeamId=${encodeURIComponent(respondingTeamId)}` : ""}`)}>Counter Proposal</button>
-          {canAcknowledge && <button className="hl-button hl-button--primary" disabled={command.isPending} onClick={() => command.mutate({ action: "acknowledge" }, { onSuccess: () => navigate(routePaths.leagueTrades(leagueId)) })}>OK</button>}
+        {canCounter && !canRespond && <div>
           <ErrorMessage error={command.error} />
         </div>}
+        {detailsVisible && retiredAssets && (pending || awaitingCommissionerApproval) && <p role="alert">This offer contains an asset that is no longer supported and cannot be completed. Cancel it or send a counter proposal using players, picks and dead cap by amount and term.</p>}
         {canApprove && <div className="hl-trade-action">
           <h3>Commissioner approval</h3>
           <p>Review the current roster and cap impact before completing this trade.</p>
           <button className="hl-button hl-button--primary" disabled={previewAcceptance.isPending} onClick={() => previewAcceptance.mutate()}>Preview commissioner approval</button>
-          {acceptancePreview && <div><AcceptancePreview preview={acceptancePreview} proposal={proposal} /><button className="hl-button hl-button--primary" disabled={command.isPending} onClick={() => command.mutate({ action: "approve" })}>Approve and complete trade</button></div>}
+          {acceptancePreview && <div><AcceptancePreview preview={acceptancePreview} proposal={proposal} teams={displayTeams} /><button className="hl-button hl-button--primary" disabled={command.isPending} onClick={() => command.mutate({ action: "approve" })}>Approve and complete trade</button></div>}
           <ErrorMessage error={previewAcceptance.error || command.error} />
         </div>}
         {canCancel && <button className="hl-button hl-button--quiet" disabled={command.isPending} onClick={() => command.mutate({ action: "cancel" })}>Cancel proposal</button>}
@@ -1842,6 +1900,7 @@ export function TradeDetailPage() {
             <time dateTime={new Date(event.occurredAtMs).toISOString()}>{time(event.occurredAtMs)}</time>
           </li>
         ))}</ol>
+        {responseActions() && <div className={composerStyles.actionRow}>{responseActions()}</div>}
         </>}
       </Surface>}
       <p className="hl-page-backlink"><Link to={routePaths.leagueTrades(leagueId)}>Back to trades</Link></p>
@@ -1851,15 +1910,22 @@ export function TradeDetailPage() {
 
 export function ActivityPage() {
   const { leagueId } = useParams();
+  return <LeagueActivity key={leagueId} leagueId={leagueId} />;
+}
+
+function LeagueActivity({ leagueId }) {
   const context = useLeagueContext(leagueId);
   const [cursor, setCursor] = useState(null);
   const [eventFilter, setEventFilter] = useState("all");
+  const [teamFilter, setTeamFilter] = useState("");
   const activity = useQuery({
     ...activityQuery(
       context.session.httpClient,
       leagueId,
       cursor,
-      eventFilter
+      eventFilter,
+      25,
+      teamFilter
     ),
     enabled: context.session.status === "authenticated" && Boolean(context.league),
   });
@@ -1884,9 +1950,24 @@ export function ActivityPage() {
             ))}
           </select>
         </label>
+        <label className="hl-field">
+          Team
+          <select
+            value={teamFilter}
+            onChange={(event) => {
+              setTeamFilter(event.target.value);
+              setCursor(null);
+            }}
+          >
+            <option value="">All teams</option>
+            {[...teamNames].sort(([, a], [, b]) => a.localeCompare(b)).map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+          </select>
+        </label>
       </Surface>
       {activity.isPending ? <Surface><LoadingBlock>Loading activity...</LoadingBlock></Surface> : activity.isError ? <ErrorMessage error={activity.error} /> : <>
-        {activity.data.activity.length === 0 ? <Surface><EmptyBlock title={eventFilter === "all" ? "No activity on this page" : "No events match this filter"} /></Surface> : <Surface><ol className="hl-activity-timeline">{activity.data.activity.map((item) => <ActivityEntry key={item.id} item={item} teamNames={teamNames} />)}</ol></Surface>}
+        {activity.data.activity.length === 0 ? <Surface><EmptyBlock title={eventFilter === "all" && !teamFilter ? "No activity on this page" : "No matching events"} /></Surface> : <Surface><ol className="hl-activity-timeline">{activity.data.activity.map((item) => <ActivityEntry key={item.id} item={item} teamNames={teamNames} />)}</ol></Surface>}
         <div className="hl-pagination">
         {activity.data.page.nextCursor && <button className="hl-button hl-button--quiet" onClick={() => setCursor(activity.data.page.nextCursor)}>Next page</button>}
         {cursor && <button className="hl-button hl-button--quiet" onClick={() => setCursor(null)}>First page</button>}

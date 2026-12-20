@@ -39,11 +39,9 @@
 .pager > span { font-size: 10px; color: var(--hl-muted-foreground, #94a3b8); }
 .range { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
 .range button { flex: 1 0 30px; padding: 6px 7px; min-width: 30px; }
-.range[data-advanced="true"] { margin-bottom: 7px; }
 .advancedControls { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px; }
 .advancedControls .selectLabel { margin: 0 0 4px; }
 .advancedControls .select { padding-inline: 5px; }
-.range[data-advanced="true"] button { flex: 1 0 54px; padding-inline: 3px; white-space: nowrap; }
 .selectLabel { display: block; margin: 10px 0 5px; color: var(--hl-muted-foreground, #94a3b8); font-size: 11px; }
 .select { display: block; width: 100%; min-width: 0; max-width: 100%; }
 .statControl { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

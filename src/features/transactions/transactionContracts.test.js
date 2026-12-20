@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildTradeAsset,
+  validateActivityPage,
   validateAuctionList,
   validateTradeDetail,
 } from "./transactionContracts.js";
@@ -14,6 +15,24 @@ const teamA = "55555555-5555-4555-8555-555555555555";
 const teamB = "66666666-6666-4666-8666-666666666666";
 const tradeId = "77777777-7777-4777-8777-777777777777";
 const assetId = "88888888-8888-4888-8888-888888888888";
+
+it("accepts only distinct, named trade teams without additional fields in activity", () => {
+  const a = { id: teamA, name: "A" };
+  const b = { id: teamB, name: "B" };
+  const validate = tradeTeams => validateActivityPage({
+    code: "LEAGUE_ACTIVITY_FOUND", page: { limit: 25, nextCursor: null },
+    activity: [{
+      id: assetId, leagueId, seasonId, type: "trade_proposal_created", teamId: teamA,
+      actor: { userId: null, authority: "system" }, playerId: null, related: { type: "trade", id: tradeId },
+      summary: "Trade offered.", reason: null, occurredAtMs: 1, metadata: null, tradeTeams,
+    }],
+  });
+  expect(validate([a, b])).toBe(true);
+  expect(validate([a, b, { id: playerId, name: "C" }])).toBe(true);
+  for (const invalid of [[a], [a, a], [a, { ...b, assets: [] }], [a, { ...b, name: "" }]]) {
+    expect(() => validate(invalid)).toThrow();
+  }
+});
 
 function auction(participant = { teamId: teamB, teamName: "Other Team" }) {
   return {
@@ -56,9 +75,7 @@ describe("M5-11 transaction response contracts", () => {
       buildTradeAsset({ type: "contract", reference: assetId }),
       buildTradeAsset({ type: "prospect_right", reference: playerId }),
       buildTradeAsset({ type: "draft_pick", reference: assetId }),
-      buildTradeAsset({ type: "buyout_obligation", reference: assetId }),
-      buildTradeAsset({ type: "future_consideration", reference: assetId }),
-      buildTradeAsset({ type: "future_consideration_instruction", reference: "Conditional selection" }),
+      buildTradeAsset({ type: "dead_cap", annualAmountCents: 125, termYears: 2, baseSeasonId: seasonId }),
       buildTradeAsset({ type: "requested_retention", reference: assetId, retainedAavCents: "250" }),
     ]).toEqual([
       { type: "contract", contractId: assetId },
@@ -66,9 +83,7 @@ describe("M5-11 transaction response contracts", () => {
       { type: "contract", contractId: assetId },
       { type: "prospect_right", playerId },
       { type: "draft_pick", draftPickId: assetId },
-      { type: "buyout_obligation", buyoutObligationId: assetId },
-      { type: "future_consideration", futureConsiderationId: assetId },
-      { type: "future_consideration_instruction", description: "Conditional selection" },
+      { type: "dead_cap", annualAmountCents: 125, termYears: 2, baseSeasonId: seasonId },
       { type: "requested_retention", contractId: assetId, retainedAavCents: 250 },
     ]);
     expect(() =>

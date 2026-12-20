@@ -3,7 +3,7 @@ import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render.jsx";
 import { createThreeTeamFixture, threeTeamIds as ids } from "../../test/threeTeamTradeFixture.js";
-import { TradeDetailPage, TradesPage } from "./TransactionPages.jsx";
+import { ActivityPage, TradeDetailPage, TradesPage } from "./TransactionPages.jsx";
 import { counterProposalDraft } from "./counterProposal.js";
 import { buildThreeTeamProposal } from "./threeTeamProposal.js";
 import { validateTradeDetail } from "./transactionContracts.js";
@@ -22,28 +22,54 @@ async function reviewTrade(view, counter = true) {
   const preview = await screen.findByRole("button", { name: "Preview trade" });
   await waitFor(() => expect(preview).toBeEnabled());
   await view.user.click(preview);
-  const submit = screen.getByRole("button", { name: counter ? "Submit counter proposal" : "Submit trade" });
+  const submit = screen.getByRole("button", { name: counter ? "Submit counter proposal" : "Send trade" });
   await waitFor(() => expect(submit).toBeEnabled());
   return submit;
 }
 describe("Three-team trades", () => {
+  it.each([
+    ["trade_proposal_created", "Offered Trade"],
+    ["trade_completed", "Accepted"],
+    ["trade_proposal_rejected", "Declined"],
+  ])("keeps every participant in the %s activity title", async (type, title) => {
+    const fixture = createThreeTeamFixture();
+    const fetchImpl = (url, options) => {
+      if (!new URL(url).pathname.endsWith("/activity")) return fixture.fetch(url, options);
+      return Promise.resolve(new Response(JSON.stringify({ data: {
+        code: "LEAGUE_ACTIVITY_FOUND", page: { limit: 25, nextCursor: null },
+        activity: [{ id: ids.trade, leagueId: ids.league, seasonId: ids.season, type,
+          actor: { userId: ids.sender, authority: "manager" }, teamId: ids.sendingTeam,
+          playerId: null, related: { type: "trade", id: ids.trade }, summary: "Trade updated.",
+          reason: null, occurredAtMs: 1, metadata: {
+            proposingTeamId: ids.sendingTeam, receivingTeamId: ids.receivingTeam,
+            assets: fixture.original.assets,
+          } }],
+      }, meta: { requestId: "three-team-activity" } }), { headers: { "content-type": "application/json" } }));
+    };
+    renderWithProviders(<Routes><Route path="/leagues/:leagueId/activity" element={<ActivityPage />} /></Routes>,
+      { initialEntries: [`/leagues/${ids.league}/activity`], enableSession: true, config, sessionOptions: { fetchImpl } });
+    const row = (await screen.findByText(title)).closest("li");
+    expect(row).toHaveTextContent(/Wolfy's.*→.*Benning Did Nothing Wrong and Charlie/);
+    expect(writes(fixture)).toHaveLength(0);
+  });
+
   it("shows all three teams' outgoing and incoming assets with the correct counterparties and grouped retention", async () => {
     const fixture = createThreeTeamFixture(); renderTrade(fixture);
     const comparison = await screen.findByRole("group", { name: "Three-team trade breakdown" });
     expect(within(comparison).getAllByRole("region")).toHaveLength(6);
-    expect(within(comparison).getAllByRole("article")).toHaveLength(12);
+    expect(within(comparison).getAllByRole("region").flatMap(region => within(region).getAllByRole("article"))).toHaveLength(8);
     const incoming = within(comparison).getByRole("region", { name: "Benning Did Nothing Wrong receives" });
     const contract = within(incoming).getByText("Mitch Marner").closest("article");
     expect(contract).toHaveTextContent("From Wolfy's");
-    expect(contract).toHaveTextContent("with $1.25 retained salary");
+    expect(within(contract).getByText("$1.25 retained", { exact: true }).className).toMatch(/retentionBadge/);
     expect(within(incoming).queryByText("Drafted Prospect")).not.toBeInTheDocument();
     const thirdIncoming = within(comparison).getByRole("region", { name: "Charlie receives" });
     expect(thirdIncoming).toHaveTextContent("Drafted Prospect");
     expect(thirdIncoming).toHaveTextContent("From Wolfy's");
     const proposerIncoming = within(comparison).getByRole("region", { name: "Wolfy's receives" });
     expect(proposerIncoming).toHaveTextContent("From Charlie");
-    expect(proposerIncoming).toHaveTextContent("Bought Out Player buyout penalty");
-    expect(within(comparison).getAllByText("Contract + retention")).toHaveLength(2);
+    expect(proposerIncoming).toHaveTextContent("Dead cap");
+    expect(within(comparison).getAllByText("$1.25 retained", { exact: true })).toHaveLength(2);
     expect(writes(fixture)).toHaveLength(0);
   });
   it("makes an empty receiving package explicit", async () => {
@@ -72,14 +98,14 @@ describe("Three-team trades", () => {
     const fixture = createThreeTeamFixture({ sharedManager: true }), view = renderTrade(fixture);
     const selector = await screen.findByRole("combobox", { name: "Respond as" });
     expect(selector).toHaveValue(ids.receivingTeam);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Confirm", exact: true })).toBeEnabled());
-    await view.user.click(screen.getByRole("button", { name: "Confirm", exact: true }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Accept", exact: true })).toBeEnabled());
+    await view.user.click(screen.getByRole("button", { name: "Accept", exact: true }));
     await screen.findByText(/You accepted. Waiting for the remaining team/);
     expect(fixture.original.participants.map(p => p.decision)).toEqual(["accepted", "accepted", "pending"]);
     expect(fixture.original.storageStatus).toBe("proposed");
     await view.user.selectOptions(selector, ids.thirdTeam);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Confirm", exact: true })).toBeEnabled());
-    await view.user.click(screen.getByRole("button", { name: "Confirm", exact: true }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Accept", exact: true })).toBeEnabled());
+    await view.user.click(screen.getByRole("button", { name: "Accept", exact: true }));
     await waitFor(() => expect(fixture.original.storageStatus).toBe("completed"));
     expect(writes(fixture).map(r => r.body)).toEqual([{ respondingTeamId: ids.receivingTeam }, { respondingTeamId: ids.thirdTeam }]);
     expect(writes(fixture)[0].headers.get("Idempotency-Key")).not.toBe(writes(fixture)[1].headers.get("Idempotency-Key"));
@@ -87,8 +113,9 @@ describe("Three-team trades", () => {
   it("counters as the selected team when one manager controls multiple participants", async () => {
     const fixture = createThreeTeamFixture({ sharedManager: true }), view = renderTrade(fixture);
     await view.user.selectOptions(await screen.findByRole("combobox", { name: "Respond as" }), ids.thirdTeam);
-    await view.user.click(screen.getByRole("button", { name: "Counter Proposal" }));
-    expect(await screen.findByLabelText("Proposing team")).toHaveValue(ids.thirdTeam);
+    await view.user.click(screen.getByRole("button", { name: "Counter" }));
+    expect(within(await screen.findByRole("region", { name: "Charlie sends" })).getByRole("heading", { name: "Charlie" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Proposing team" })).not.toBeInTheDocument();
     expect(writes(fixture)).toHaveLength(0);
   });
   it("refreshes draft impact after edits and blocks sending while the preview is unavailable", async () => {
@@ -99,11 +126,11 @@ describe("Three-team trades", () => {
       : baseFetch(url, options);
     const view = renderTrade(fixture, `/leagues/${ids.league}/trades?counterTradeId=${ids.trade}`);
     const preview = await screen.findByRole("region", { name: "Draft impact preview" });
-    expect(within(preview).getAllByText("Current cap")).toHaveLength(3);
-    expect(within(preview).getAllByText("Projected cap")).toHaveLength(3);
-    expect(within(preview).getAllByText(/After trade:/)).toHaveLength(3);
+    expect(within(preview).getAllByText("Current")).toHaveLength(3);
+    expect(within(preview).getAllByText("Salary cap")).toHaveLength(3);
+    expect(within(preview).getAllByLabelText(/after-trade roster$/)).toHaveLength(3);
     failPreview = true;
-    const retained = screen.getByLabelText("Wolfy's sends asset 1 retained AAV dollars");
+    const retained = screen.getByLabelText("Retained salary for Mitch Marner");
     await view.user.clear(retained); await view.user.type(retained, "2.50");
     expect(screen.queryByRole("region", { name: "Draft impact preview" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Submit counter proposal" })).not.toBeInTheDocument();
@@ -126,7 +153,7 @@ describe("Three-team trades", () => {
       return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
     };
     const view = renderTrade(fixture), workspaceKey = teamWorkspaceKeys.detail(ids.league, ids.thirdTeam);
-    const confirm = await screen.findByRole("button", { name: "Confirm", exact: true });
+    const confirm = await screen.findByRole("button", { name: "Accept", exact: true });
     await waitFor(() => expect(view.queryClient.getQueryData(workspaceKey)?.team.version).toBe(1));
     await waitFor(() => expect(confirm).toBeEnabled());
     await view.user.click(confirm);
@@ -135,7 +162,7 @@ describe("Three-team trades", () => {
   });
   it("refreshes team C's open page when team B accepts or declines", async () => {
     const fixture = createThreeTeamFixture(), view = renderTrade(fixture);
-    await screen.findByRole("list", { name: "Team responses" });
+    await screen.findByLabelText("Benning Did Nothing Wrong: Awaiting Response");
     const notify = async () => {
       const event = { eventId: ids.pick, type: "trade.changed", leagueId: ids.league, resourceId: ids.trade, version: fixture.original.version,
         reasonCode: "trade_changed", occurredAt: 2, related: Object.fromEntries(REALTIME_RELATED_ID_KEYS.map(key => [key, null])) };
@@ -143,31 +170,34 @@ describe("Three-team trades", () => {
     };
     fixture.original.participants[1].decision = "accepted"; fixture.original.participants[1].respondedAtMs = 2; fixture.original.version++;
     await notify();
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Team responses" })).getByText(/Benning/).closest("li")).toHaveTextContent("Accepted"));
+    expect(await screen.findByLabelText("Benning Did Nothing Wrong: Accepted")).toHaveTextContent("Accepted");
     fixture.original.participants[1].decision = "declined"; fixture.original.storageStatus = "declined"; fixture.original.status = "Rejected"; fixture.original.version++;
     await notify();
     await screen.findByRole("button", { name: "OK", exact: true });
-    expect(screen.queryByRole("button", { name: "Confirm", exact: true })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Benning Did Nothing Wrong: Denied")).toHaveAttribute("data-response", "declined");
+    expect(screen.queryByRole("button", { name: "Accept", exact: true })).not.toBeInTheDocument();
   });
   it("shows team B's acceptance to team C while C can still respond", async () => {
     const fixture = createThreeTeamFixture({ secondAccepted: true }); renderTrade(fixture);
-    const responses = await screen.findByRole("list", { name: "Team responses" });
-    expect(within(responses).getByText(/Benning/).closest("li")).toHaveTextContent("Accepted");
-    expect(within(responses).getByText("Charlie").closest("li")).toHaveTextContent("Awaiting response");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Confirm", exact: true })).toBeEnabled());
+    const accepted = await screen.findByLabelText("Benning Did Nothing Wrong: Accepted");
+    expect(within(accepted.closest("header")).getByRole("heading", { name: "Benning Did Nothing Wrong" })).toBeInTheDocument();
+    expect(accepted).toHaveAttribute("data-response", "accepted");
+    expect(screen.getByLabelText("Charlie: Awaiting Response")).toHaveAttribute("data-response", "pending");
+    expect(screen.queryByRole("list", { name: "Team responses" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Accept", exact: true })).toBeEnabled());
     expect(screen.getByText("To Charlie")).toBeInTheDocument(); expect(writes(fixture)).toHaveLength(0);
   });
   it("first acceptance stays pending and shows waiting for the remaining team", async () => {
     const fixture = createThreeTeamFixture(), view = renderTrade(fixture);
-    const confirm = await screen.findByRole("button", { name: "Confirm", exact: true });
+    const confirm = await screen.findByRole("button", { name: "Accept", exact: true });
     await waitFor(() => expect(confirm).toBeEnabled()); await view.user.click(confirm);
     expect(await screen.findByText(/You accepted. Waiting for the remaining team/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Confirm", exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept", exact: true })).not.toBeInTheDocument();
     expect(fixture.original.storageStatus).toBe("proposed");
   });
   it("retries acceptance with the same request key after a failed response", async () => {
     const fixture = createThreeTeamFixture(), view = renderTrade(fixture);
-    const confirm = await screen.findByRole("button", { name: "Confirm", exact: true });
+    const confirm = await screen.findByRole("button", { name: "Accept", exact: true });
     await waitFor(() => expect(confirm).toBeEnabled()); fixture.failNext = true;
     await view.user.click(confirm); await screen.findByRole("alert");
     await view.user.click(confirm); await screen.findByText(/You accepted. Waiting for the remaining team/);
@@ -177,26 +207,27 @@ describe("Three-team trades", () => {
   it("rejected offers disable acceptance and OK removes only the viewer's pending item", async () => {
     const fixture = createThreeTeamFixture({ status: "declined" }), view = renderTrade(fixture);
     await screen.findByRole("button", { name: "OK", exact: true });
-    expect(screen.queryByRole("button", { name: "Confirm", exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept", exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Decline", exact: true })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Counter Proposal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Counter" })).toBeInTheDocument();
     await view.user.click(screen.getByRole("button", { name: "OK", exact: true }));
     await screen.findByRole("heading", { name: "Trades", exact: true });
     expect(screen.queryByRole("link", { name: /Wolfy's ↔ Benning/ })).not.toBeInTheDocument();
     expect(fixture.original.participants[0].acknowledgedAtMs).toBeNull();
     expect(writes(fixture).map(r => r.pathname)).toEqual([`/api/v1/leagues/${ids.league}/trades/${ids.trade}/acknowledge`]);
-    await view.user.selectOptions(screen.getByLabelText("Status"), "all");
+    await view.user.click(await screen.findByRole("button", { name: "All non-expired" }));
     expect(screen.getByRole("link", { name: /Wolfy's ↔ Benning/ })).toBeInTheDocument();
   });
   it("countering a rejected offer preloads all three teams, assets, destinations and retention", async () => {
     const fixture = createThreeTeamFixture({ status: "declined" }), view = renderTrade(fixture);
-    await view.user.click(await screen.findByRole("button", { name: "Counter Proposal" }));
-    await screen.findByRole("heading", { name: "Three-team counter proposal" });
-    expect(screen.getByLabelText("Proposing team")).toHaveValue(ids.thirdTeam);
-    expect(screen.getByLabelText("Wolfy's sends asset 1 retained AAV dollars")).toHaveValue(1.25);
-    expect(screen.getByLabelText("Wolfy's sends asset 2 destination")).toHaveValue(ids.thirdTeam);
+    await view.user.click(await screen.findByRole("button", { name: "Counter" }));
+    await screen.findByRole("region", { name: "Charlie sends" });
+    expect(within(screen.getByRole("region", { name: "Charlie sends" })).getByRole("heading", { name: "Charlie" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Proposing team" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Retained salary for Mitch Marner")).toHaveValue(1.25);
+    expect(within(screen.getByRole("group", { name: "Destination for Drafted Prospect" })).getByRole("button", { name: "Charlie" })).toHaveAttribute("aria-pressed", "true");
     expect(writes(fixture)).toHaveLength(0);
-    await view.user.selectOptions(screen.getByLabelText("Wolfy's sends asset 2 destination"), ids.receivingTeam);
+    await view.user.click(within(screen.getByRole("group", { name: "Destination for Drafted Prospect" })).getByRole("button", { name: "Benning Did Nothing Wrong" }));
     fixture.failNext = true;
     await view.user.click(await reviewTrade(view));
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be completed");
@@ -209,16 +240,21 @@ describe("Three-team trades", () => {
   });
   it("creates a three-team offer from the trade screen", async () => {
     const fixture = createThreeTeamFixture(), view = renderTrade(fixture, `/leagues/${ids.league}/trades`);
-    await view.user.selectOptions(await screen.findByLabelText("Trade format"), "three");
-    await view.user.selectOptions(screen.getByLabelText("Invited team 1"), ids.sendingTeam);
-    await view.user.selectOptions(screen.getByLabelText("Invited team 2"), ids.receivingTeam);
-    for (const [name, destination] of [["Charlie", ids.sendingTeam], ["Wolfy's", ids.receivingTeam], ["Benning Did Nothing Wrong", ids.thirdTeam]]) {
-      await view.user.selectOptions(screen.getByLabelText(`${name} sends asset 1 destination`), destination);
-      await view.user.selectOptions(screen.getByLabelText(`${name} sends asset 1 type`), "future_considerations");
-      await view.user.type(screen.getByLabelText(`${name} sends asset 1 notes`), "A conditional pick");
+    await view.user.click(await screen.findByRole("button", { name: "Three-team trade", exact: true }));
+    await view.user.selectOptions(screen.getByRole("combobox", { name: "Invited team 1" }), ids.sendingTeam);
+    await view.user.selectOptions(screen.getByRole("combobox", { name: "Invited team 2" }), ids.receivingTeam);
+    for (const [name, destination] of [["Charlie", "Wolfy's"], ["Wolfy's", "Benning Did Nothing Wrong"], ["Benning Did Nothing Wrong", "Charlie"]]) {
+      const roster = within(screen.getByRole("region", { name: `${name} roster` }));
+      if (name === "Wolfy's") await view.user.click(roster.getByRole("button", { name: "Add Mitch Marner to trade" }));
+      else {
+        await view.user.click(roster.getByRole("button", { name: /^Dead cap/ }));
+        await view.user.click(roster.getByRole("button", { name: "Add dead cap", exact: true }));
+      }
+      const floor = within(screen.getByRole("region", { name: `${name} sends` }));
+      await view.user.click(within(floor.getByRole("group", { name: `Destination for ${name === "Wolfy's" ? "Mitch Marner" : "Dead cap"}` })).getByRole("button", { name: destination }));
     }
     await screen.findByRole("region", { name: "Draft impact preview" });
-    expect(screen.getAllByText("Projected cap")).toHaveLength(3);
+    expect(within(screen.getByRole("region", { name: "Trade impact" })).getAllByText("Salary cap")).toHaveLength(3);
     expect(writes(fixture)).toHaveLength(0);
     await view.user.click(await reviewTrade(view, false));
     await waitFor(() => expect(writes(fixture)).toHaveLength(1));

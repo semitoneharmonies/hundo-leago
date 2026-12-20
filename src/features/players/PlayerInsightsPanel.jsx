@@ -3,7 +3,6 @@ import { formatSeason } from '../../shared/hundoFormat.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { canonicalNhlTeam } from '../../shared/nhlTeams.js';
-import { ADVANCED_WINDOWS } from './playerAdvancedTrendsModel.js';
 import { PlayerAdvancedTrends } from './PlayerAdvancedTrends.jsx';
 import { average, formatGameDate, formatInsightNumber as number, gamePage, INSIGHT_METRICS, INSIGHT_WINDOWS,
   metricValue, opponentLabel, trendModel } from './playerInsightsModel.js';
@@ -151,29 +150,20 @@ function ComparisonChart({ model, window }) {
 
 function Trends({ data }) {
   const [window, setWindow] = useState(10);
-  const [advancedWindow, setAdvancedWindow] = useState(20);
   const [advancedMetric, setAdvancedMetric] = useState('both');
   const [kind, setKind] = useState('form');
   const [stat, setStat] = useState('shotsOnGoal');
   const [selectedGameId, setSelectedGameId] = useState(null);
   const id = useId();
   const advanced = kind === 'advanced';
-  const ranges = advanced ? ADVANCED_WINDOWS : INSIGHT_WINDOWS;
   const metric = INSIGHT_METRICS.find(item => item.key === (kind === 'stats' ? stat : 'fantasyPoints'));
   const model = trendModel(data.games, window, metric.key);
   const selected = model.rows.find(row => row.game.gameId === selectedGameId) || model.rows.at(-1);
   const difference = model.difference === null ? '—' : `${model.difference > 0 ? '+' : ''}${number(model.difference)}`;
   return <>
-    <div className={styles.range} role="group" aria-label="Games to display" data-advanced={advanced}>
-      {ranges.map(value => {
-        const label = value === 'season' ? 'Season' : value;
-        const advancedLabel = value === 'season' ? 'Full season' : `Last ${value} games`;
-        return <button type="button" key={value} aria-pressed={(advanced ? advancedWindow : window) === value}
-          aria-label={advanced ? advancedLabel : undefined} onClick={() => advanced ? setAdvancedWindow(value) : setWindow(value)}>
-          {advanced && value !== 'season' ? `Last ${value}` : label}
-        </button>;
-      })}
-    </div>
+    {!advanced && <div className={styles.range} role="group" aria-label="Games to display">
+      {INSIGHT_WINDOWS.map(value => <button type="button" key={value} aria-pressed={window === value} onClick={() => setWindow(value)}>{value === 'season' ? 'Season' : value}</button>)}
+    </div>}
     <div className={advanced ? styles.advancedControls : undefined}>
       <div>
         <label className={styles.selectLabel} htmlFor={`${id}-view`}>Trend view</label>
@@ -188,7 +178,7 @@ function Trends({ data }) {
         </select>
       </div>}
     </div>
-    {advanced ? <PlayerAdvancedTrends data={data} window={advancedWindow} metric={advancedMetric} /> : <>
+    {advanced ? <PlayerAdvancedTrends data={data} metric={advancedMetric} /> : <>
     {kind === 'stats' && <div className={styles.statControl}><label htmlFor={`${id}-stat`}>Statistic</label><select id={`${id}-stat`} value={stat} onChange={event => setStat(event.target.value)}>
       {INSIGHT_METRICS.filter(item => item.key !== 'fantasyPoints').map(item => <option value={item.key} key={item.key}>{item.label}</option>)}
     </select></div>}

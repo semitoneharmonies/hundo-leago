@@ -103,3 +103,40 @@
 @media (max-width: 359px) {
   .hl-dashboard .hl-dashboard__team-strip .hl-team-facts > div { flex-direction: column; gap: 2px; }
 }
+.hl-dashboard-header-link { display: block; color: inherit; text-decoration: none; border-radius: 8px; transition: background-color .15s ease, color .15s ease; }
+.hl-dashboard-header-link:hover { color: var(--hl-accent); background: color-mix(in srgb, var(--hl-accent) 12%, transparent); }
+.hl-dashboard-header-link:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 3px; }
+.hl-dashboard-header-link .hl-text-link { pointer-events: none; }
+
+.hl-dashboard-auctions { container-type: inline-size; }
+.hl-dashboard-auctions .hl-compact-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px 10px;
+}
+.hl-dashboard-auctions .hl-compact-list button { min-width: 48px; min-height: 44px; padding: 7px 9px; }
+.hl-dashboard-auctions .hl-compact-list strong { white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 300px) {
+  .hl-dashboard-auctions .hl-compact-list > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .hl-dashboard-auctions .hl-compact-list__value { grid-row: 2; text-align: left; }
+  .hl-dashboard-auctions .hl-compact-list button { grid-column: 2; grid-row: 1 / 3; }
+}
+
+.hl-dashboard-bid-dialog {
+  box-sizing: border-box;
+  width: min(30rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(14px, 4vw, 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--hl-border);
+  border-radius: var(--hl-radius-lg);
+  background: var(--hl-panel);
+  color: inherit;
+  box-shadow: 0 18px 64px #02061780;
+}
+.hl-dashboard-bid-dialog::backdrop { background: rgb(2 6 23 / 72%); }
+.hl-dashboard-bid-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hl-dashboard-bid-dialog h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.hl-dashboard-bid-dialog input, .hl-dashboard-bid-dialog select { font-size: 16px; }
+.hl-dashboard-bid-dialog .hl-cap-impact__teams { grid-template-columns: minmax(0, 1fr); }

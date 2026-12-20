@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   useInfiniteQuery,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -63,7 +64,7 @@ import {
   auctionListQuery,
 } from "./auctionQueries.js";
 import {
-  auctionTotalPreview,
+  auctionAavCents,
   capabilityMessage,
   initialAuctionOffer,
   auctionBidAction,
@@ -279,21 +280,6 @@ function FormFeedback({ error, fallback, id, message, focusKey, validationError 
     );
   }
   return null;
-}
-
-function TotalContractPreview({ aav, describedBy, term }) {
-  const total = auctionTotalPreview(aav, term);
-  return (
-    <label className={styles.calculatedField}>
-      Total contract value (calculated)
-      <output
-        aria-describedby={describedBy}
-        aria-label="Total contract value"
-      >
-        {total ? `$${total}` : "—"}
-      </output>
-    </label>
-  );
 }
 
 function PlayerCombobox({
@@ -644,11 +630,6 @@ function StartAuctionPanel({ context, leagueId, startTeams }) {
                 <option value="3">3 years</option>
               </select>
             </label>
-            <TotalContractPreview
-              aav={aav}
-              describedBy={feedbackId}
-              term={term}
-            />
           </div>
           {(selectedPlayer || playerSearch.trim()) && <CapImpactSummary
             description="If this offer wins, its AAV is added to the team’s Active cap. Active bids do not reserve cap space."
@@ -726,7 +707,7 @@ function MinimumNotice({ auction }) {
     <div className={styles.minimumNotice}>
       <strong>Minimum offer</strong>
       <span>
-        {money(auction.minimumContract.totalValueCents)} over {auction.minimumContract.termYears} {auction.minimumContract.termYears === 1 ? "year" : "years"} · {money(auction.minimumContract.aavCents)} AAV
+        {money(auction.minimumContract.aavCents)} AAV · {auction.minimumContract.termYears} {auction.minimumContract.termYears === 1 ? "year" : "years"}
       </span>
     </div>
   );
@@ -753,7 +734,7 @@ function OwnBidSummary({ compact = false, viewerTeam, timeZone }) {
       <p className={styles.compactOwnBid}>
         <strong>Your bid for {teamName(viewerTeam.team)}:</strong>{" "}
         {money(bid.aavCents)} AAV · {bid.termYears}{" "}
-        {bid.termYears === 1 ? "year" : "years"} · {money(bid.totalValueCents)} total
+        {bid.termYears === 1 ? "year" : "years"}
       </p>
     );
   }
@@ -761,7 +742,6 @@ function OwnBidSummary({ compact = false, viewerTeam, timeZone }) {
     <div className={styles.ownBid}>
       <strong>Your sealed bid for {teamName(viewerTeam.team)}</strong>
       <dl className={styles.bidGrid}>
-        <div><dt>Total</dt><dd>{money(bid.totalValueCents)}</dd></div>
         <div><dt>Term</dt><dd>{bid.termYears} {bid.termYears === 1 ? "year" : "years"}</dd></div>
         <div><dt>AAV</dt><dd>{money(bid.aavCents)}</dd></div>
         <div><dt>Status</dt><dd>{statusLabel(bid.status)}</dd></div>
@@ -777,8 +757,8 @@ function TerminalSummary({ auction }) {
   if (auction.status === "resolved") {
     return (
       <p>
-        Won by <strong>{teamName(auction.result.winningTeam)}</strong> at a final
-        contract value of {money(auction.result.finalContractValueCents)}.
+        Won by <strong>{teamName(auction.result.winningTeam)}</strong> at
+        {" "}{money(auction.result.finalAavCents)} AAV for {auction.result.finalTermYears ?? auction.result.submittedTermYears} year(s).
       </p>
     );
   }
@@ -1077,7 +1057,48 @@ export function AuctionsPage() {
   );
 }
 
-function BidEditor({ auction, context, leagueId, viewerTeam }) {
+export function DashboardBidDialog({ auction, league, session, onClose }) {
+  const dialog = useRef(null);
+  const titleId = useId();
+  const submitting = useIsMutating({
+    mutationKey: [...auctionKeys.detail(league.id, auction.auctionId), "bid"],
+  }) > 0;
+  const teams = auction.viewerTeams.filter((viewer) => viewer.eligible);
+  useEffect(() => {
+    const element = dialog.current;
+    const trigger = document.activeElement;
+    element.showModal();
+    element.querySelector("input")?.focus({ preventScroll: true });
+    return () => {
+      element.close();
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+
+  return (
+    <dialog ref={dialog} className="hl-dashboard-bid-dialog" aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!submitting) onClose();
+      }}>
+      <header>
+        <h2 id={titleId}>Bid on {auction.player.fullName}</h2>
+        <button type="button" className="hl-button hl-button--secondary" disabled={submitting} onClick={onClose}>Close</button>
+      </header>
+      <AuctionTiming auction={auction} timeZone={league.timezone} />
+      <MinimumNotice auction={auction} />
+      {teams.map((viewerTeam) => (
+        <div key={viewerTeam.teamId}>
+          {teams.length > 1 && <h3>{teamName(viewerTeam.team)}</h3>}
+          <BidEditor auction={auction} context={{ league, session }} leagueId={league.id}
+            viewerTeam={viewerTeam} showReceipt />
+        </div>
+      ))}
+    </dialog>
+  );
+}
+
+function BidEditor({ auction, context, leagueId, viewerTeam, showReceipt = false }) {
   const queryClient = useQueryClient();
   const initial = initialAuctionOffer(auction, viewerTeam);
   const [aav, setAav] = useState(initial.aav);
@@ -1108,6 +1129,7 @@ function BidEditor({ auction, context, leagueId, viewerTeam }) {
   });
   const mutation = useMutation({
     gcTime: 0,
+    mutationKey: [...auctionKeys.detail(leagueId, auction.auctionId), "bid"],
     mutationFn: ({ body, idempotencyKey, version }) =>
       putMyAuctionBid(
         context.session.httpClient,
@@ -1138,6 +1160,11 @@ function BidEditor({ auction, context, leagueId, viewerTeam }) {
     },
   });
 
+  if (showReceipt && mutation.isSuccess) {
+    const { aavCents, termYears } = mutation.data.bid;
+    return <FormFeedback id={feedbackId} focusKey={mutation.data}
+      message={`Bid saved for ${teamName(viewerTeam.team)} · ${money(aavCents)} AAV for ${termYears} ${termYears === 1 ? "year" : "years"}.`} />;
+  }
   if (!capability.allowed) {
     return (
       <p className={styles.denied}>
@@ -1221,11 +1248,6 @@ function BidEditor({ auction, context, leagueId, viewerTeam }) {
               <option value="3">3 years</option>
             </select>
           </label>
-          <TotalContractPreview
-            aav={aav}
-            describedBy={feedbackId}
-            term={term}
-          />
         </div>
         <CapImpactSummary
           description="If this bid wins, its full AAV is added to the team’s Active cap. The sealed bid itself does not reserve cap space."
@@ -1574,7 +1596,7 @@ export function CommissionerAdministrationPanel({ auction, context, leagueId }) 
                   <h3>{teamName(bid.team)}</h3>
                   <p>{bidStatusLabel(bid.status)} sealed bid</p>
                   {privateReview.review?.terms?.bidId===bid.bidId
-                    ? <p>Revealed contract: {money(privateReview.review.terms.totalValueCents)} total over {privateReview.review.terms.termYears} years.</p>
+                    ? <p>Revealed contract: {money(auctionAavCents(privateReview.review.terms.totalValueCents, privateReview.review.terms.termYears))} AAV · {privateReview.review.terms.termYears} years.</p>
                     : <button type="button" className="hl-button hl-button--quiet" disabled={privateReview.busy||privateReview.reason.trim().length<10}
                       onClick={()=>privateReview.reveal(bid.bidId)}>Reveal this bid’s value and term</button>}
                 </div>
@@ -1679,11 +1701,6 @@ export function CommissionerAdministrationPanel({ auction, context, leagueId }) 
                   <option value="3">3 years</option>
                 </select>
               </label>
-              <TotalContractPreview
-                aav={aav}
-                describedBy={`${sealedNoticeId} ${feedbackId}`}
-                term={term}
-              />
             </div>
             <div className={styles.actions}>
               <button className="hl-button hl-button--primary" disabled={privateReview.busy}>
@@ -1796,10 +1813,8 @@ function TerminalResult({ auction, timeZone }) {
       {auction.status === "resolved" && (
         <dl className={styles.resultGrid}>
           <div><dt>Winning team</dt><dd>{teamName(result.winningTeam)}</dd></div>
-          <div><dt>Submitted total</dt><dd>{money(result.submittedTotalValueCents)}</dd></div>
           <div><dt>Submitted term</dt><dd>{result.submittedTermYears} {result.submittedTermYears === 1 ? "year" : "years"}</dd></div>
           <div><dt>Submitted AAV</dt><dd>{money(result.submittedAavCents)}</dd></div>
-          <div><dt>Final contract total</dt><dd>{money(result.finalContractValueCents)}</dd></div>
           <div><dt>Final term</dt><dd>{result.finalTermYears ?? result.submittedTermYears} {(result.finalTermYears ?? result.submittedTermYears) === 1 ? "year" : "years"}</dd></div>
           <div><dt>Final AAV</dt><dd>{money(result.finalAavCents)}</dd></div>
         </dl>

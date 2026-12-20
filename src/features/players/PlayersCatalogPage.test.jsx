@@ -235,12 +235,53 @@ function createPeriodFixture({ delayDetail, unavailable = false, omitPeriod = fa
 }
 
 describe("league player catalog", () => {
+  it("loads free agents and my own players together across filtered pages without a team override", async () => {
+    const fixture = createContractFilterTestFixture();
+    const requests = [];
+    const fetchImpl = async (url, options) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith("/teams")) return envelope({ code: "TEAMS_FOUND", teams: [
+        { ...team(teamA, "Alpha Team"), currentManager: { assignmentId: teamA, userId, displayName: "Manager", version: 1 } },
+        team(teamB, "Beta Team"),
+      ] });
+      if (!pathname.endsWith("/players") || searchParams.get("ownership") !== "free_or_mine") {
+        return fixture.fetchImpl(url, options);
+      }
+      requests.push({ ...Object.fromEntries(searchParams), method: options?.method || "GET" });
+      const owned = (id, name, teamId) => player({ id, name, gamesPlayed: 50, fantasyPointsHundredths: 500,
+        ownership: { kind: "Rostered", category: "Active", team: { id: teamId, name: teamId === teamA ? "Alpha Team" : "Beta Team" } } });
+      return searchParams.has("cursor")
+        ? envelope([owned(ownedPlayerId, "My Forward", teamA), owned(unavailableId, "Other Forward", teamB)],
+          { page: { nextCursor: null, hasMore: false } })
+        : envelope([player({ id: freeAgentId, name: "Free Forward", gamesPlayed: 50, fantasyPointsHundredths: 9000 })],
+          { page: { nextCursor: freeAgentId, hasMore: true } });
+    };
+    const { user } = renderWithProviders(<Routes><Route path="/leagues/:leagueId/players" element={<PlayersCatalogPage />} /></Routes>, {
+      initialEntries: [`/leagues/${leagueId}/players`], enableSession: true, config, sessionOptions: { fetchImpl },
+    });
+    const assignment = await screen.findByRole("combobox", { name: "League assignment" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Position" }), "F");
+    await user.selectOptions(assignment, "Free agents + My team");
+    await user.click(await screen.findByRole("button", { name: "Load next 100 players" }));
+    expect(await screen.findByRole("rowheader", { name: "My Forward" })).toBeVisible();
+    expect(screen.getByRole("rowheader", { name: "Free Forward" })).toBeVisible();
+    expect(screen.queryByText("Other Forward")).not.toBeInTheDocument();
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toMatchObject({ method: "GET", ownership: "free_or_mine", position: "F" });
+    expect(requests[0]).not.toHaveProperty("teamId");
+    expect(requests[1]).toEqual({ ...requests[0], cursor: freeAgentId });
+    await user.selectOptions(assignment, "free");
+    expect(await screen.findByRole("rowheader", { name: "Free Agent" })).toBeVisible();
+    expect(screen.queryByText("My Forward")).not.toBeInTheDocument();
+  });
+
   it("keeps period controls under More filters, validates dates before applying, combines filters and returns to season totals", async () => {
     const fixture = createPeriodFixture();
     const view = renderWithProviders(<Routes><Route path="/leagues/:leagueId/players" element={<PlayersCatalogPage />} /></Routes>, {
       initialEntries: [`/leagues/${leagueId}/players`], enableSession: true, config, sessionOptions: { fetchImpl: fixture.fetchImpl },
     });
     await screen.findByRole("rowheader", { name: "Free Agent" });
+    expect(screen.queryByRole("option", { name: "Free agents + My team" })).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Show stats for" })).not.toBeVisible();
     await view.user.selectOptions(screen.getByRole("combobox", { name: "League assignment" }), "free");
     await view.user.selectOptions(screen.getByRole("combobox", { name: "Position" }), "F");

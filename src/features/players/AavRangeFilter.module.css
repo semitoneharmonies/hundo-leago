@@ -255,6 +255,10 @@
 }
 
 @media (max-width: 480px) {
+  .catalogFilters {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+
   .panel.panel {
     padding: 10px;
   }

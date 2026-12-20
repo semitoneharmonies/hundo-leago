@@ -3,7 +3,7 @@ import "./LeagueDashboard.css";
 import "../../styles/mobile-player-tables.css";
 import { RosterActions } from "../rosters/RosterActions.jsx";
 import { useRosterActions } from "../rosters/useRosterActions.js";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useDesktopLayout } from "../../shared/useDesktopLayout.js";
 import {
   useInfiniteQuery,
@@ -40,6 +40,8 @@ import {
 import {
   dateRange,
   fantasyPoints,
+  formatSeason,
+  formatActivitySummary,
   money,
   relativeTime,
 } from "../../shared/hundoFormat.js";
@@ -57,6 +59,9 @@ import {
   tradesQuery,
 } from "../transactions/transactionQueries.js";
 import { auctionListQuery } from "../auctions/auctionQueries.js";
+import { loadLazyNamedRoute } from "../../shared/lazyRoute.js";
+import { auctionBidAction } from "../auctions/auctionUi.js";
+import { useRealtime } from "../../shared/realtime/realtimeContext.js";
 import {
   adminUsersQuery,
   inviteLeagueUser,
@@ -102,12 +107,13 @@ function fantasyPointsPerGame(hundredths, gamesPlayed) {
 }
 
 function dashboardSeasonLabel(currentSeason) {
-  const label = currentSeason?.label;
-  const year = typeof label === "string" ? /^(\d{4})(?:[-–](\d{2}|\d{4}))?$/.exec(label.trim()) : null;
-  if (year) return `${year[1]}–${Number(year[1]) + 1} season`;
-  return typeof label === "string" && label.trim()
-    ? `${label} season`
-    : undefined;
+  const label = formatSeason(currentSeason?.label, "");
+  return label ? `${label} season` : undefined;
+}
+
+function DashboardHeading({ to, action, ...heading }) {
+  const content = <PanelHeading {...heading} action={action ? <span className="hl-text-link">{action} <span aria-hidden="true">→</span></span> : undefined} />;
+  return to ? <Link className="hl-dashboard-header-link" to={to} aria-labelledby={heading.id}>{content}</Link> : content;
 }
 
 function MatchupScoreboard({ leagueId, seasonId, teams, week, managedTeam, httpClient, isPending, error }) {
@@ -735,17 +741,12 @@ function RosterSnapshot({ leagueId, managedTeam, roster, httpClient, pending, er
         }
         style={managedTeam ? teamColourStyle(managedTeam) : undefined}
       >
-        <PanelHeading
+        <DashboardHeading
           eyebrow="Season statistics · Top 10 by total FP"
           title={managedTeam ? `${managedTeam.name} roster` : "Managed roster"}
           id="dashboard-roster-title"
-          action={
-            managedTeam ? (
-              <TextLink to={routePaths.teamRoster(leagueId, managedTeam.id)}>
-                Full roster
-              </TextLink>
-            ) : null
-          }
+          to={managedTeam ? routePaths.teamRoster(leagueId, managedTeam.id) : undefined}
+          action={managedTeam ? "Full roster" : undefined}
         />
       </div>
       {!managedTeam ? (
@@ -847,21 +848,27 @@ function RosterSnapshot({ leagueId, managedTeam, roster, httpClient, pending, er
   );
 }
 
-function AuctionsPanel({ leagueId, auctions, pending, error }) {
+const DashboardBidDialog = lazy(() => loadLazyNamedRoute({
+  loadModule: () => import("../auctions/AuctionPages.jsx"),
+  exportName: "DashboardBidDialog",
+}));
+
+function AuctionsPanel({ league, session, auctions, pending, error }) {
+  const [selectedId, setSelectedId] = useState(null);
+  const visible = auctions.slice(0, 3);
+  const selected = visible.find((auction) => auction.auctionId === selectedId);
+  const canBid = session.status === "authenticated" && league.status !== "frozen";
   return (
     <Surface
-      className="hl-dashboard-list"
+      className="hl-dashboard-list hl-dashboard-auctions"
       aria-labelledby="dashboard-auctions-title"
     >
-      <PanelHeading
+      <DashboardHeading
         eyebrow="Sealed bidding"
         title="Open auctions"
         id="dashboard-auctions-title"
-        action={
-          <TextLink to={routePaths.leagueAuctions(leagueId)}>
-            All auctions
-          </TextLink>
-        }
+        to={routePaths.leagueAuctions(league.id)}
+        action="All auctions"
       />
       {pending ? (
         <LoadingBlock>Loading auctions…</LoadingBlock>
@@ -871,9 +878,12 @@ function AuctionsPanel({ leagueId, auctions, pending, error }) {
         <EmptyBlock title="No open auctions" />
       ) : (
         <ul className="hl-compact-list">
-          {auctions.slice(0, 3).map((auction) => {
+          {visible.map((auction) => {
             const viewerBid =
               auction.viewerTeams.find(({ bid }) => bid !== null)?.bid || null;
+            const actions = auction.viewerTeams.filter((team) => team.eligible).map(auctionBidAction);
+            const disabled = !canBid || !actions.some((action) => !action.disabled);
+            const bidLabel = viewerBid ? "Rebid" : "Bid";
             const closesAt =
               auction.sourceKind === "ordinary_weekly"
                 ? auction.resolvesAtMs
@@ -883,22 +893,37 @@ function AuctionsPanel({ leagueId, auctions, pending, error }) {
                 <div>
                   <PositionTag position={auction.player.positionGroup} />
                   <span>
-                    <strong><PlayerName leagueId={leagueId} playerId={auction.player.playerId || auction.player.id}>{auction.player.fullName}</PlayerName></strong>
+                    <strong><PlayerName leagueId={league.id} playerId={auction.player.playerId || auction.player.id}>{auction.player.fullName}</PlayerName></strong>
                     <small>{relativeTime(closesAt)}</small>
+                    {disabled && actions.length > 0 && <small>{canBid ? actions[0].label : "Bidding paused"}</small>}
                   </span>
                 </div>
                 <span className="hl-compact-list__value">
-                  {viewerBid ? money(viewerBid.totalValueCents) : "No bid"}
+                  {viewerBid ? money(viewerBid.aavCents) : "No bid"}
                   <small>
                     {viewerBid
-                      ? "Your bid"
+                      ? `Your bid · ${viewerBid.termYears} ${viewerBid.termYears === 1 ? "year" : "years"}`
                       : bidderCountLabel(auction.participatingTeamCount)}
                   </small>
                 </span>
+                {actions.length > 0 && (
+                  <button type="button" className="hl-button hl-button--primary"
+                    aria-label={`${bidLabel} on ${auction.player.fullName}`} aria-haspopup="dialog"
+                    disabled={disabled} title={disabled ? actions[0].reason : undefined}
+                    onClick={() => setSelectedId(auction.auctionId)}>
+                    {bidLabel}
+                  </button>
+                )}
               </li>
             );
           })}
         </ul>
+      )}
+      {selected && canBid && !pending && !error && selected.viewerTeams.some((team) => team.eligible) && (
+        <Suspense fallback={<LoadingBlock>Loading bid form…</LoadingBlock>}>
+          <DashboardBidDialog key={selected.auctionId} auction={selected} league={league}
+            session={session} onClose={() => setSelectedId(null)} />
+        </Suspense>
       )}
     </Surface>
   );
@@ -936,7 +961,7 @@ function TradesPanel({ leagueId, trades, pending, error, managedTeamId = null })
               key={trade.id}
               className={
                 managedTeamId &&
-                [trade.proposingTeam.id, trade.receivingTeam.id].includes(
+                (trade.participants?.map(({ teamId }) => teamId) || [trade.proposingTeam.id, trade.receivingTeam.id]).includes(
                   managedTeamId
                 )
                   ? "is-managed-team"
@@ -947,7 +972,7 @@ function TradesPanel({ leagueId, trades, pending, error, managedTeamId = null })
                 <ArrowLeftRight aria-hidden="true" />
                 <span>
                   <strong>{trade.proposingTeam.name}</strong>
-                  <small>to {trade.receivingTeam.name}</small>
+                  <small>to {trade.participants?.filter(({ teamId }) => teamId !== trade.proposingTeam.id).map(({ name }) => name).join(" and ") || trade.receivingTeam.name}</small>
                 </span>
               </div>
               <Link to={routePaths.trade(leagueId, trade.id)}>
@@ -967,14 +992,11 @@ function ActivityPanel({ leagueId, activity, pending, error }) {
       className="hl-dashboard-activity"
       aria-labelledby="dashboard-activity-title"
     >
-      <PanelHeading
+      <DashboardHeading
         title="League history log"
         id="dashboard-activity-title"
-        action={
-          <TextLink to={routePaths.leagueActivity(leagueId)}>
-            Full log
-          </TextLink>
-        }
+        to={routePaths.leagueActivity(leagueId)}
+        action="Full log"
       />
       {pending ? (
         <LoadingBlock>Loading league activity…</LoadingBlock>
@@ -990,7 +1012,7 @@ function ActivityPanel({ leagueId, activity, pending, error }) {
           {activity.slice(0, 5).map((item) => (
             <li key={item.id}>
               <span aria-hidden="true" />
-              <p>{item.summary}</p>
+              <p>{formatActivitySummary(item)}</p>
               <time dateTime={new Date(item.occurredAtMs).toISOString()}>
                 {relativeTime(item.occurredAtMs)}
               </time>
@@ -1086,6 +1108,7 @@ function dashboardRoster(workspace) {
 
 export function LeagueDashboard({ league, teams, session }) {
   const leagueId = league.id;
+  const realtime = useRealtime();
   const seasonId = league.currentSeason?.id || null;
   const commissioner = hasCommissionerAuthority(league.membership);
   const platformAdministrator =
@@ -1268,9 +1291,11 @@ export function LeagueDashboard({ league, teams, session }) {
           httpClient={session.httpClient}
         />
         <AuctionsPanel
-          leagueId={leagueId}
+          key={`${readinessScope}:${realtime.privacyEpoch}`}
+          league={league}
+          session={session}
           auctions={auctionItems}
-          pending={enabled && auctions.isPending}
+          pending={enabled && (auctions.isPending || realtime.status === "reauthorizing")}
           error={auctions.error}
         />
       </section>

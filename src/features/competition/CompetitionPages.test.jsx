@@ -708,7 +708,9 @@ describe("M6-12 authenticated competition pages", () => {
     });
     const fetchImpl = baseFetch((path) => {
       if (path === `/api/v1/leagues/${leagueId}/seasons`) {
-        return envelope(seasonList(true));
+        const seasons = seasonList(true);
+        seasons.seasons.forEach(season => { season.label = season.nhlSeasonKey.slice(0, 4); });
+        return envelope(seasons);
       }
       if (path.endsWith("/teams")) return envelope({ code: "TEAMS_FOUND", teams: [] });
       if (path === `${currentPrefix}/matchup-weeks`) {
@@ -783,10 +785,10 @@ describe("M6-12 authenticated competition pages", () => {
     expect(
       await screen.findByText("No matchup schedule has been generated yet.")
     ).toBeInTheDocument();
-    await view.user.selectOptions(
-      screen.getByRole("combobox", { name: "Season" }),
-      historicalSeasonId
-    );
+    const seasonSelector = screen.getByRole("combobox", { name: "Season" });
+    expect(within(seasonSelector).getByRole("option", { name: "2026-27" })).toHaveValue(seasonId);
+    expect(within(seasonSelector).getByRole("option", { name: "2025-26" })).toHaveValue(historicalSeasonId);
+    await view.user.selectOptions(seasonSelector, historicalSeasonId);
     expect(
       await screen.findByRole("heading", {
         name: "Historical Home vs Historical Away",
@@ -950,6 +952,7 @@ describe("M6-12 authenticated competition pages", () => {
       "--team-secondary": "#ddeeff",
     });
     expect(row).toHaveClass("has-team-pattern");
+    expect(within(row).getByText("1", { selector: ".hl-standings-rank" })).toHaveAttribute("data-rank", "1");
     expect(
       screen.getByRole("region", { name: "League standings" })
     ).toHaveAttribute("tabindex", "0");
@@ -961,6 +964,60 @@ describe("M6-12 authenticated competition pages", () => {
     expect(row).toHaveTextContent("1.25");
     expect(screen.getByText("Ranked by wins, then total matchup FP (PF). Scores updated weekly.")).toBeInTheDocument();
     expect(screen.queryByText("Official W-L-T league table from finalized results.")).not.toBeInTheDocument();
+  });
+
+  it("expands team history with final scores, byes and exact matchup links using read-only schedule data", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-05T12:00:00Z"));
+    const prefix = `/api/v1/leagues/${leagueId}/seasons/${seasonId}`;
+    const pending = { ...matchupSummary(), id: secondMatchupId, weekId: futureWeekId };
+    const pendingWeek = { ...week({ id: futureWeekId, sequence: 2, matchups: [pending] }),
+      startsAtMs: Date.parse("2026-12-07T07:00:00Z"), endsAtMs: Date.parse("2026-12-14T07:00:00Z") };
+    const byeWeek = { ...week({ id: historicalWeekId, sequence: 3, matchups: [] }),
+      startsAtMs: Date.parse("2026-12-28T07:00:00Z"), endsAtMs: Date.parse("2027-01-04T07:00:00Z"),
+      byes: [{ id: identityId, team: { id: homeId, name: "Home Team" } }] };
+    const fetchImpl = baseFetch(path => {
+      if (path === `${prefix}/standings`) return envelope({
+        code: "MATCHUP_STANDINGS_FOUND", leagueId, seasonId, finalizedResultCount: 1,
+        sourceResultVersion: 3, results: [officialResult()],
+        rows: [standingsRow(), standingsRow({ teamId: awayId, teamDisplayName: "Away Team", rank: 2, wins: 0, losses: 1 })], health: health("fresh"),
+      });
+      if (path.endsWith("/teams")) return envelope({ code: "TEAMS_FOUND", teams: [leagueTeam(homeId, "Home Team", "#112233", "#ddeeff"), leagueTeam(awayId, "Away Team", "#334455", "#ffffff")] });
+      if (path.endsWith("/matchup-weeks")) return envelope({ code: "MATCHUP_WEEKS_FOUND", health: health(), weeks: [week(), pendingWeek, byeWeek] });
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const { user } = renderPage(`/leagues/${leagueId}/standings`, "/leagues/:leagueId/standings", <LeagueStandingsPage />, fetchImpl);
+    const homeToggle = await screen.findByRole("button", { name: "Home Team" });
+    expect(fetchImpl.mock.calls.some(([url]) => url.includes("matchup-weeks"))).toBe(false);
+    await user.click(homeToggle);
+    const homeHistory = screen.getByRole("region", { name: "Home Team matchup history" });
+    expect(await within(homeHistory).findByText("Bye")).toBeVisible();
+    expect(within(homeHistory).getByRole("columnheader", { name: "Dates" })).toBeVisible();
+    expect(within(homeHistory).getByRole("cell", { name: "Oct 12 – Oct 18" })).toBeVisible();
+    expect(within(homeHistory).getByText("7.25 – 6.00")).toBeVisible();
+    expect(within(homeHistory).getByRole("columnheader", { name: "Diff" })).toBeVisible();
+    expect(within(homeHistory).getByText("+1.25")).toBeVisible();
+    expect(within(homeHistory).getByText("Win").closest("tr")).toHaveAttribute("data-result", "win");
+    expect(within(homeHistory).queryByText(/Scores show|Only finalized matchups/)).not.toBeInTheDocument();
+    const unfinished = within(homeHistory).getByRole("row", { name: /Week 2/ });
+    expect(unfinished).toHaveTextContent("Not finalized");
+    expect(unfinished.cells[1]).toHaveTextContent("Dec 7 – Dec 13");
+    expect(unfinished).not.toHaveTextContent("0.00");
+    expect(unfinished.cells[4]).toHaveTextContent("—");
+    const bye = within(homeHistory).getByRole("row", { name: /Week 3/ });
+    expect(bye).toHaveTextContent("No matchup");
+    expect(bye.cells[1]).toHaveTextContent("Dec 28 – Jan 3");
+    expect(bye.cells[4]).toHaveTextContent("—");
+    expect(within(homeHistory).getByRole("link", { name: /View week 1 matchup/ })).toHaveAttribute("href", `/leagues/${leagueId}/matchups?season=${seasonId}&week=${weekId}&matchup=${matchupId}`);
+    await user.click(screen.getByRole("button", { name: "Away Team" }));
+    const awayHistory = screen.getByRole("region", { name: "Away Team matchup history" });
+    expect(within(awayHistory).getByText("6.00 – 7.25")).toBeVisible();
+    expect(within(awayHistory).getByText("-1.25")).toBeVisible();
+    expect(within(awayHistory).getByText("Loss").closest("tr")).toHaveAttribute("data-result", "loss");
+    expect(within(awayHistory).queryByText("Bye")).not.toBeInTheDocument();
+    await user.click(homeToggle);
+    expect(homeToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "Home Team matchup history" })).not.toBeInTheDocument();
+    expect(fetchImpl.mock.calls.every(([, options]) => !options?.method || options.method === "GET")).toBe(true);
   });
 
   it("renders an explicit no-participant standings state safely", async () => {

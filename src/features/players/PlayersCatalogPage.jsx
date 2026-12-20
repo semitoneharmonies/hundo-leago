@@ -207,11 +207,20 @@ export function PlayersCatalogPage() {
     enabled: session.status === "authenticated",
   });
   const league = leagues.data?.find(({ id }) => id === leagueId) || null;
+  const teams = useQuery({
+    ...leagueTeamsQuery(session.httpClient, leagueId),
+    enabled: session.status === "authenticated" && Boolean(league),
+  });
+  const myTeamIds = useMemo(() => new Set(
+    (teams.data || []).filter(team => session.user && team.currentManager?.userId === session.user.id)
+      .map(team => team.id)
+  ), [teams.data, session.user]);
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState("all");
   const [nhlTeam, setNhlTeam] = useState("all");
-  const [ownership, setOwnership] = useState("all");
+  const [assignment, setOwnership] = useState("all");
+  const ownership = assignment === "free_or_mine" && !myTeamIds.size ? "free" : assignment;
   const [minimumGames, setMinimumGames] = useState("0");
   const [remainingYears, setRemainingYears] = useState("all");
   const [contractType, setContractType] = useState("all");
@@ -260,7 +269,7 @@ export function PlayersCatalogPage() {
   const selectedTeamId = ownership.startsWith("team:")
     ? ownership.slice(5)
     : null;
-  const serverOwnership = ["free", "prospects", "signed"].includes(ownership)
+  const serverOwnership = ["free", "free_or_mine", "prospects", "signed"].includes(ownership)
     ? ownership
     : "all";
   const playerListEnabled = (!viewingFavourites || serverFilteredFavourites) &&
@@ -299,10 +308,6 @@ export function PlayersCatalogPage() {
       Boolean(league) &&
       deferredSearchInput.length >= 2 &&
       deferredSearchInput.toLowerCase() !== query.toLowerCase(),
-  });
-  const teams = useQuery({
-    ...leagueTeamsQuery(session.httpClient, leagueId),
-    enabled: session.status === "authenticated" && Boolean(league),
   });
   const auctionActions = useInfiniteQuery({
     ...auctionListQuery(session.httpClient, leagueId, { limit: 1 }),
@@ -418,6 +423,8 @@ export function PlayersCatalogPage() {
             canonicalNhlTeam(player.provider?.nhlTeamAbbreviation) === nhlTeam) &&
           (ownership === "all" ||
             (ownership === "free" && !player.league.ownership) ||
+            (ownership === "free_or_mine" && (!player.league.ownership ||
+              myTeamIds.has(player.league.ownership.team.id))) ||
             (ownership === "signed" && Boolean(player.league.activeContract)) ||
             (ownership === "favourites" && comparedIds.has(player.id)) ||
             (ownership === "prospects" &&
@@ -451,6 +458,7 @@ export function PlayersCatalogPage() {
     availablePlayers,
     comparedIds,
     minimumGames,
+    myTeamIds,
     nhlTeam,
     ownership,
     position,
@@ -655,6 +663,7 @@ export function PlayersCatalogPage() {
             >
               <option value="all">All Players</option>
               <option value="free">Free Agents</option>
+              {myTeamIds.size > 0 && <option value="free_or_mine">Free agents + My team</option>}
               <option value="signed">Signed players</option>
               <option value="favourites">
                 Favourites ({comparedIds.size})
