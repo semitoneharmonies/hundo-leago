@@ -15,6 +15,17 @@
   .ht-results .standing strong{font-size:18px}
   .ht-results .standing{font-size:15px}
   .ht-results .standing.labels{font-size:10px}
+  .ht-results .standingRoster{background:var(--navy);padding-inline:38px 12px;border-bottom:1px solid var(--rule)}
+  .standingRoster .statRow{min-height:52px;padding-block:7px}
+  .standingRoster .labels{min-height:34px;font-size:10px}
+  .standingRoster .rosterSpent{font-weight:400;text-transform:none;letter-spacing:0;white-space:nowrap}
+  .standingRoster .player>div{min-width:0}
+  .ht-results .standing:focus-visible{outline-offset:-2px;outline-width:2px}
+  @media(max-width:640px){
+    .ht-results .standingRoster{padding-inline:22px 6px}
+    .standingRoster .labels{font-size:9px}
+    .standingRoster .statRow{column-gap:4px}
+  }
   .ht-leaders.card{padding:0;overflow:hidden;container-type:inline-size}
   .ht-leaders>header{position:static;background:none;border:0;backdrop-filter:none;padding:17px 17px 13px}
   .ht-leaders h2{font-size:24px}
@@ -73,6 +84,13 @@
     .ht-results .standing strong{font-size:16px}
     .ht-results .table{padding-inline:9px}
     .ht-leader-scroll{max-height:68dvh}
+  }
+  @media(max-width:375px){
+    .ht-results .standing{grid-template-columns:14px minmax(0,1fr) 39px 37px 50px 12px;gap:3px;font-size:12px}
+    .ht-results .standing strong{font-size:13px}
+    .ht-results .standing.labels{font-size:8px}
+    .ht-results .standing .tournoManager:has(>.hd-user-stripes){padding-inline:8px 2px}
+    .ht-results .standing svg{max-width:100%}
   }
   @container (max-width:610px){
     .ht-leaders :is(td,th){padding-inline:3px}

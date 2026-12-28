@@ -1,0 +1,71 @@
+@scope (.ht-game) {
+.schedule{container:ht-schedule / inline-size}
+.schedule .match{width:100%;padding:0;gap:0;border-radius:0;text-align:left}
+.matchStatus{display:flex;align-items:center;justify-self:end;gap:7px;padding-right:5px}
+.matchBadge{padding:5px 8px;border-radius:6px;background:var(--raised);color:var(--subtle);
+  font:500 11px/1.3 var(--hl-font-mono);text-transform:uppercase;letter-spacing:.5px}
+.matchStatus .matchShort{display:none}
+.matchStatus>svg{color:var(--hl-accent);flex:none}
+.schedule .match[aria-expanded=true]{background:var(--strip);border-color:var(--accent-border);border-radius:6px 6px 0 0}
+.match[aria-expanded=true] .matchStatus>svg{transform:rotate(180deg)}
+.match[aria-expanded=true] strong{color:var(--hl-accent)}
+.schedule .match:focus-visible{outline-width:2px;outline-offset:-1px}
+.schedule .stage{padding-left:5px}
+.goalList,.goalNotice{margin:0 0 10px;padding:0 14px;border:1px solid var(--line);border-top:none;
+  background:var(--navy);border-radius:0 0 6px 6px}
+.goalNotice{padding:14px;font-size:13px;color:var(--subtle)}
+.goalList{list-style:none}
+.goalList li{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(44px,auto);gap:14px;
+  align-items:center;padding:11px 0;font-size:14px}
+.goalList li+li{border-top:1px solid var(--line)}
+.goalList .flag{display:block}
+.goalPlayers{overflow-wrap:anywhere;line-height:1.4}
+.goalPlayers small{display:block;margin-top:2px;color:var(--subtle);font-size:12px}
+.goalTime,.goalList strong{font:500 13px/1.4 var(--hl-font-mono);text-align:right;white-space:nowrap}
+.goalTime{color:var(--subtle)}
+.goalTime span{color:var(--muted);margin-right:8px}
+.goalList strong{color:var(--hl-accent);font-size:16px}
+@container ht-schedule (max-width:790px){
+  .schedule .match{grid-template-columns:20% 1fr 62px 1fr 20%}
+  .match .country{gap:7px;font-size:14px}
+  .matchStatus{gap:4px}
+  .match .matchBadge{font-size:10px;letter-spacing:0;padding:4px 5px}
+}
+@container ht-schedule (min-width:650px){
+  .match .country b{display:block}
+  .match .country em{display:none}
+}
+@container ht-schedule (max-width:649px){
+  .match .country b{display:none}
+  .match .country em{display:block;font-style:normal;font-weight:700}
+}
+@container ht-schedule (max-width:545px){
+  .schedule .match{grid-template-columns:24% 1fr 47px 1fr 24%;min-height:60px}
+  .match .stage,.match .stage small{font-size:9px;letter-spacing:0}
+  .match .country,.match strong{font-size:12px;gap:5px;white-space:nowrap}
+  .match .flag,.goalList .flag{width:21px;height:14px}
+  .match .matchBadge{font-size:9px;padding:3px}
+  .matchStatus .matchLong{display:none}
+  .matchStatus .matchShort{display:inline}
+  .matchStatus{padding-right:2px;gap:2px}
+  .goalList{padding:0 10px}
+  .goalList li{grid-template-columns:auto minmax(0,1fr) auto;gap:2px 9px;font-size:13px}
+  .goalList li>[role=img],.goalList li>:nth-child(2){grid-row:1 / 3}
+  .goalList li strong{grid-area:1 / 3;font-size:14px}
+  .goalTime{grid-area:2 / 3;font-size:11px}
+  .goalTime span{margin-right:4px}
+  .goalPlayers small{font-size:11px}
+}
+@container ht-schedule (max-width:415px){
+  .schedule .match{grid-template-columns:24% 1fr 48px 1fr 16%}
+  .matchStatus{flex-direction:column;gap:1px}
+  .match .matchBadge{padding:3px 4px}
+}
+@container ht-schedule (max-width:315px){
+  .schedule .match{grid-template-columns:26% 1fr 44px 1fr 11%}
+  .match .country{gap:3px;font-size:11px}
+  .match .stage{padding-left:0;font-size:8px}
+  .match .matchBadge{font-size:8px;padding:3px 2px}
+  .matchStatus{padding-right:0}
+}
+}

@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {Fragment,useEffect,useId,useMemo,useRef,useState} from 'react'
 import {Trophy,Timer,Pause,ChevronDown,Search,Shield,LockKeyhole,Pencil} from 'lucide-react'
 import {auctionPaused,biddingTimeLeft,bidEditLimit,rosterSize,usesAuctionCalendar,vacancies} from './rules.mjs'
 import {auctionWindow,duration,vancouverTime} from './auctionTime.mjs'
@@ -267,8 +267,28 @@ function Auction({room:r,now,paused,event,busy,send,bidError,clearBidError}){
       close={()=>{if(!busy){choose(null);if(bidError)clearBidError?.()}}} busy={busy} submit={send}/>}
   </>
 }
+function StandingRoster({manager,rounds}){
+  return <>
+    <div className="statRow labels">
+      <span>Skater <span className="rosterSpent">· {money(manager.spent)} spent</span></span>
+      <span>Cost</span><span>G</span><span>A</span><span>Pts</span>
+    </div>
+    {[true,false].map(active=>{
+      const group=manager.roster.filter(p=>p.remaining===active).sort((a,b)=>b.after-a.after||b.points-a.points)
+      return group.length?<div key={String(active)}>
+        {!active&&<div className="finishedLabel">Finished · Points retained</div>}
+        {group.map(p=><div key={p.id} className={'statRow'+(!active?' finished':'')}>
+          <div><Player p={p}/>{p.after>0&&<small className="signedRound">Signed · {rounds.find(w=>w.after===p.after)?.name}</small>}</div>
+          <span>{money(p.price)}</span><span>{p.goals}</span><span>{p.assists}</span><b>{p.points.toFixed(2)}</b>
+        </div>)}
+      </div>:null
+    })}
+  </>
+}
+
 function Board({room:r,event}){
-  const [current,expand]=useState(r.me)
+  const [expanded,setExpanded]=useState([])
+  const rosterPrefix=useId()
   const [tab,select]=useState('standings')
   const [compact,setCompact]=useState(()=>window.matchMedia?.('(max-width:1060px)').matches??false)
   useEffect(()=>{
@@ -280,7 +300,6 @@ function Board({room:r,event}){
   },[])
   const leaders=<SkaterLeaders room={r} countries={event.countries}/>
   const {goal,assist,defenceBonus,playoffMultiplier,medalMultiplier}=r.rules
-  const selected=r.ranked.find(m=>m.id===current)
   const latest=r.games.filter(g=>g.result).at(-1)
   return <>
     <div className="boardGrid ht-results">
@@ -300,30 +319,25 @@ function Board({room:r,event}){
     <div className="tabs">{(compact?['standings','games','top 50']:['standings','games']).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t}</button>)}</div>
     {tab==='top 50'&&compact?leaders:tab==='games'?<Schedule games={r.games} initial={latest?.date} countries={event.countries}/>:<section className="card table">
       <div className="standing labels"><span>#</span><span>Manager</span><span>Active</span><span>Cap space</span><span>Points</span><span/></div>
-      {r.ranked.map(m=>
-        <button key={m.id} className="standing" data-self={m.id===r.me} aria-expanded={current===m.id} onClick={()=>expand(current===m.id?null:m.id)}>
-          <b className={m.rank===1?'accent':''}>{m.rank}</b>
-          <b><ManagerIdentity name={m.name} appearance={m.dailyAppearance}>
-            {m.id===r.me&&<small>You</small>}{m.bot&&<small>Computer</small>}
-          </ManagerIdentity></b>
-          <span className="remaining">{m.remaining}/{rosterSize(r.rules)}</span>
-          <span className="balance">{money(m.bank)}</span>
-          <strong className="points">{m.points.toFixed(2)}</strong><ChevronDown size={16}/>
-        </button>)}
-      {selected&&<div className="roster">
-        <div className="line rosterTitle"><h2><ManagerIdentity name={selected.name} appearance={selected.dailyAppearance}/></h2><small>{selected.remaining} active · {money(selected.spent)} spent</small></div>
-        <div className="statRow labels"><span>Skater</span><span>Cost</span><span>G</span><span>A</span><span>Pts</span></div>
-        {[true,false].map(active=>{
-          const group=selected.roster.filter(p=>p.remaining===active).sort((a,b)=>b.after-a.after||b.points-a.points)
-          return group.length?<div key={String(active)}>
-            {!active&&<div className="finishedLabel">Finished · Points retained</div>}
-            {group.map(p=><div key={p.id} className={'statRow'+(!active?' finished':'')}>
-              <div><Player p={p}/>{p.after>0&&<small className="signedRound">Signed · {r.bank.rounds.find(w=>w.after===p.after)?.name}</small>}</div>
-              <span>{money(p.price)}</span><span>{p.goals}</span><span>{p.assists}</span><b>{p.points.toFixed(2)}</b>
-            </div>)}
-          </div>:null
-        })}
-      </div>}
+      {r.ranked.map(m=>{
+        const open=expanded.includes(m.id)
+        const rosterId=rosterPrefix+'-'+m.id
+        return <Fragment key={m.id}>
+          <button type="button" className="standing" data-self={m.id===r.me} aria-expanded={open} aria-controls={rosterId}
+            onClick={()=>setExpanded(ids=>ids.includes(m.id)?ids.filter(id=>id!==m.id):[...ids,m.id])}>
+            <b className={m.rank===1?'accent':''}>{m.rank}</b>
+            <b><ManagerIdentity name={m.name} appearance={m.dailyAppearance}>
+              {m.id===r.me&&<small>You</small>}{m.bot&&<small>Computer</small>}
+            </ManagerIdentity></b>
+            <span className="remaining">{m.remaining}/{rosterSize(r.rules)}</span>
+            <span className="balance">{money(m.bank)}</span>
+            <strong className="points">{m.points.toFixed(2)}</strong><ChevronDown size={16} aria-hidden="true"/>
+          </button>
+          <div className="standingRoster" id={rosterId} hidden={!open} role="group" aria-label={m.name+' roster'}>
+            {open&&<StandingRoster manager={m} rounds={r.bank.rounds}/>}
+          </div>
+        </Fragment>
+      })}
       <small className="note">{goal} per goal · {assist} per assist
         {defenceBonus>0&&' · Defence +'+defenceBonus+' for each goal or assist'}
         {playoffMultiplier!==1&&' · Quarterfinals and semifinals ×'+playoffMultiplier}
@@ -370,7 +384,7 @@ export function Room({room:r,event,send,busy,userId,bidError,clearBidError}){
       {r.host&&r.members.length<2&&<small>Waiting for another manager</small>}
     </section>}
     {r.phase==='auction'&&<Auction key={r.code+':'+(r.bank.current?.after??0)} {...{room:r,event,now,paused,busy,send,bidError,clearBidError}}/>}
-    {r.phase==='locked'&&<Board room={r} event={event}/>}
+    {r.phase==='locked'&&<Board key={r.code} room={r} event={event}/>}
     {r.phase==='void'&&<section className="card"><h2>Auction void</h2>
       <p>{r.members.length<2?'Fewer than two managers joined before the auction.':'Fewer than two managers signed a player.'}</p>
     </section>}
