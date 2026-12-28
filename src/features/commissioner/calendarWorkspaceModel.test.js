@@ -91,3 +91,15 @@ describe('calendar draft boundaries',()=>{
   expect(editableCalendarEvents(original,draft).some(e=>e.type==='fad'&&e.index===-1)).toBe(true);
  });
 });
+
+it('shows one semifinal week and a single two-week final for the configured Goon Spoons calendar',()=>{
+  const original=calendarWorkspaceFixture();
+  original.playoffQualifiers=4;
+  original.calendar.fantasyPlayoffsStartAtMs=at('2027-03-15T00:00');
+  original.calendar.fantasyPlayoffsEndAtMs=at('2027-04-05T00:00');
+  const events=workspaceEvents(original,makeCalendarDraft(original)).filter(e=>e.kind==='playoffs');
+  expect(events.map(e=>[e.label,e.firstDay,e.lastDay])).toEqual([
+    ['Playoffs · Semifinals','2027-03-15','2027-03-21'],
+    ['Playoffs · Final','2027-03-22','2027-04-04'],
+  ]);
+});

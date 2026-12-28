@@ -181,6 +181,12 @@ function validateHealth(health) {
 export function validateWeekList(data) {
   contract(data?.code === "MATCHUP_WEEKS_FOUND", "The matchup-week list code is invalid.");
   validateHealth(data.health);
+  if (data.goonPlayoffs !== undefined) {
+    const summary = object(data.goonPlayoffs, "The playoff schedule is invalid.");
+    contract(data.playoffs === undefined && typeof summary.configured === "boolean" &&
+      Number.isSafeInteger(summary.startsAtMs) && Number.isSafeInteger(summary.endsAtMs) &&
+      summary.startsAtMs < summary.endsAtMs, "The playoff dates are invalid.");
+  }
   contract(Array.isArray(data.weeks), "The matchup-week list is invalid.");
   for (const week of data.weeks) validateWeek(week);
   return true;
@@ -253,10 +259,15 @@ export function validateMatchupDetail(data) {
 
 export function validateStandings(data) {
   contract(data?.code === "MATCHUP_STANDINGS_FOUND", "The standings code is invalid.");
-  if (data.playoffs !== undefined) {
-    const playoffs = object(data.playoffs, "The playoff schedule is invalid.");
+  const goon = data.goonPlayoffs !== undefined;
+  if (data.playoffs !== undefined || goon) {
+    contract(!goon || data.playoffs === undefined, "The playoff schedule is ambiguous.");
+    const playoffs = object(goon ? data.goonPlayoffs : data.playoffs, "The playoff schedule is invalid.");
+    const keys = goon ? ["semifinal", "final-1", "final-2"] : ["quarterfinal", "semifinal", "final-1", "final-2"];
     contract(typeof playoffs.configured === "boolean" && typeof playoffs.canConfigure === "boolean" &&
-      playoffs.qualifiers === 8 && Array.isArray(playoffs.windows) && playoffs.windows.length === 4 &&
+      playoffs.qualifiers === (goon ? 4 : 8) && playoffs.regularWeekCount === (goon ? 19 : 21) &&
+      Array.isArray(playoffs.windows) && playoffs.windows.length === keys.length &&
+      playoffs.windows.every((round, i) => round?.key === keys[i]) &&
       Array.isArray(playoffs.seeds) && playoffs.startsAtMs < playoffs.endsAtMs, "The playoff bracket is invalid.");
     for (const round of playoffs.windows) {
       contract(Array.isArray(round.games) && typeof round.label === "string" &&

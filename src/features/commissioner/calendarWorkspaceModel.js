@@ -138,7 +138,7 @@ export function editableCalendarEvents(original,draft){
  return events;
 }
 export function workspaceEvents(original,draft){
- const z=original.timeZone,editable=editableCalendarEvents(original,draft),all=leagueCalendarEvents(draft.calendar,draft.weeks,original.weekStatus,[],z).filter(e=>['matchup','playoffs'].includes(e.kind));
+ const z=original.timeZone,editable=editableCalendarEvents(original,draft),all=leagueCalendarEvents(draft.calendar,draft.weeks,original.weekStatus,[],z,original.playoffQualifiers).filter(e=>['matchup','playoffs'].includes(e.kind));
  all.push(...editable);
  const ordered=[...draft.weeks].sort((a,b)=>a.startsAtMs-b.startsAtMs);
  for(let i=1;i<ordered.length;i++){

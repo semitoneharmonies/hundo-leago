@@ -23,12 +23,17 @@ export const competitionKeys = Object.freeze({
   standings: (leagueId, seasonId) => ["league", leagueId, "season", seasonId, "standings"],
 });
 
+// Goon uses its own response field so existing clients that only support eight seeds can still load standings.
+function withPlayoffs({ data }) {
+  return data.goonPlayoffs ? { ...data, playoffs: data.goonPlayoffs } : data;
+}
+
 export function matchupWeeksQuery(httpClient, leagueId, seasonId) {
   return queryOptions({
     queryKey: competitionKeys.weeks(leagueId, seasonId),
-    queryFn: async ({ signal }) => (await httpClient.request(`${base(leagueId, seasonId)}/matchup-weeks`, {
+    queryFn: async ({ signal }) => withPlayoffs(await httpClient.request(`${base(leagueId, seasonId)}/matchup-weeks`, {
       authenticated: true, dataKind: "object", validateData: validateWeekList, signal,
-    })).data,
+    })),
     meta: { private: true, leagueId },
     staleTime: 30_000,
   });
@@ -74,9 +79,9 @@ export function matchupQuery(httpClient, leagueId, seasonId, weekId, matchupId) 
 export function standingsQuery(httpClient, leagueId, seasonId) {
   return queryOptions({
     queryKey: competitionKeys.standings(leagueId, seasonId),
-    queryFn: async ({ signal }) => (await httpClient.request(`${base(leagueId, seasonId)}/standings`, {
+    queryFn: async ({ signal }) => withPlayoffs(await httpClient.request(`${base(leagueId, seasonId)}/standings`, {
       authenticated: true, dataKind: "object", validateData: validateStandings, signal,
-    })).data,
+    })),
     meta: { private: true, leagueId },
     staleTime: 30_000,
   });
