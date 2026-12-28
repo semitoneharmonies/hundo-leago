@@ -348,7 +348,7 @@ function Board({room:r,event}){
     </div>
   </>
 }
-export function Room({room:r,event,send,busy,userId,bidError,clearBidError}){
+export function Room({room:r,event,send,busy,userId,bidError,clearBidError,banner}){
   const [now,setNow]=useState(r.now)
   useEffect(()=>{
     const tick=()=>setNow(r.now+Date.now()-r.received)
@@ -360,15 +360,17 @@ export function Room({room:r,event,send,busy,userId,bidError,clearBidError}){
   useEffect(()=>{window.scrollTo(0,0)},[r.phase,r.bank.current?.after])
   // Stop interaction at the boundary even between polls. Let the server reopen bidding.
   const paused=r.paused||auctionPaused(r,now)
-  const name=r.members.find(m=>m.id===r.me).name
+  const name=r.members.find(m=>m.id===r.me)?.name
   const {managers,budget,minBid,forwards,defence,flex,lotSeconds}=r.rules
-  return <main className={r.phase==='auction'?'htAuction':undefined}>
-    <div className="heading line"><div className="roomIdentity"><div className="kicker">Tourno room{r.phase!=='waiting'&&' · '+r.code}</div><h1>{r.title}</h1></div>
+  const auction=r.phase==='auction'&&!r.spectator
+  return <main className={auction?'htAuction':undefined}>
+    {banner||<div className="heading line"><div className="roomIdentity"><div className="kicker">Tourno room{r.phase!=='waiting'&&' · '+r.code}</div><h1>{r.title}</h1></div>
       {r.phase==='auction'?<div className="clock">{paused?<Pause size={22}/>:<Timer size={22}/>}{clock(r,r.endsAt,now)}</div>:<span className="tag"><Shield size={14}/><bdi title={name}>{name}</bdi></span>}
-    </div>
+    </div>}
     <div className="ht-room-tools">
-      <div className="notice"><LockKeyhole size={14}/>Commissioner {r.commissioner}</div>
-      <TournoAudio room={r} userId={userId}/>
+      <div className="notice"><LockKeyhole size={14}/>{banner&&r.title!=='World Juniors 2027'?r.title+' · ':''}Commissioner {r.commissioner}</div>
+      {banner&&r.phase==='auction'&&<div className="clock">{paused?<Pause size={18}/>:<Timer size={18}/>}{clock(r,r.endsAt,now)}</div>}
+      {!r.spectator&&<TournoAudio room={r} userId={userId}/>}
     </div>
     {r.phase==='waiting'&&<section className="card waiting">
       <h2>Waiting room · {r.members.length} {r.members.length===1?'manager':'managers'}</h2>
@@ -383,8 +385,8 @@ export function Room({room:r,event,send,busy,userId,bidError,clearBidError}){
       {r.members.map(m=><div className="line entry" key={m.id}><ManagerIdentity name={m.name} appearance={m.dailyAppearance}>{m.id===r.me?' (you)':''}</ManagerIdentity><span>Ready</span></div>)}
       {r.host&&r.members.length<2&&<small>Waiting for another manager</small>}
     </section>}
-    {r.phase==='auction'&&<Auction key={r.code+':'+(r.bank.current?.after??0)} {...{room:r,event,now,paused,busy,send,bidError,clearBidError}}/>}
-    {r.phase==='locked'&&<Board key={r.code} room={r} event={event}/>}
+    {auction&&<Auction key={r.code+':'+(r.bank.current?.after??0)} {...{room:r,event,now,paused,busy,send,bidError,clearBidError}}/>}
+    {(r.phase==='locked'||r.spectator)&&<Board key={r.code} room={r} event={event}/>}
     {r.phase==='void'&&<section className="card"><h2>Auction void</h2>
       <p>{r.members.length<2?'Fewer than two managers joined before the auction.':'Fewer than two managers signed a player.'}</p>
     </section>}

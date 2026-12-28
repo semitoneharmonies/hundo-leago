@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { EntryDestination } from "./EntryDestination.jsx";
+import { formatDateTime } from "../../shared/vancouverTime.js";
 
 import { routePaths } from "../../app/routePaths.js";
 import { MiniGamesLinks } from "../../components/MiniGamesLinks.jsx";
@@ -58,7 +59,7 @@ function StagingResetReceipt({ receipt }) {
           <dt>Reset completed</dt>
           <dd>
             <time dateTime={new Date(receipt.resetAtMs).toISOString()}>
-              {new Date(receipt.resetAtMs).toLocaleString("en-CA", {
+              {formatDateTime(receipt.resetAtMs, {
                 dateStyle: "medium",
                 timeStyle: "short",
                 timeZone: "America/Vancouver",
@@ -373,9 +374,11 @@ function RecoveryRequest({ httpClient }) {
 
 export function AccountHome() {
   const session = useSession();
-  const returnTo = useLocation().state?.dailyReturnTo;
+  const { state } = useLocation();
+  const returnTo = state?.dailyReturnTo;
+  const tourno = state?.tournoReturnTo;
   const explicitDestination = typeof returnTo === "string" && /^\/daily(?:\/(?:create|practice|rooms\/[a-zA-Z0-9_-]+))?$/.test(returnTo)
-    ? returnTo : null;
+    ? returnTo : typeof tourno === "string" && /^\/tourno(?:\/rooms\/[A-F0-9]{8}|\?join=[A-F0-9]{8})?$/.test(tourno) ? tourno : null;
   const destination = explicitDestination ?? routePaths.home;
   const consumeStagingResetReceipt = session.consumeStagingResetReceipt;
   const [stagingResetReceipt] = useState(() =>
@@ -426,7 +429,8 @@ export function AccountHome() {
         <p className="hl-eyebrow">Private fantasy hockey</p>
         <h1 id="accounts-title">Hundo Leago</h1>
         <p>Sign in to your league, or create a manager account.</p>
-        <Link className="hl-button" to={routePaths.daily}>Hundo Daily</Link>
+        <Link className="hl-button" to={routePaths.daily}>Play Hundo Daily as a guest</Link>
+        <Link className="hl-button" to={routePaths.tourno}>Watch Hundo Tourno</Link>
         <MiniGamesLinks publicGames className="hl-button hl-button--primary" />
         <p>No account needed. Play a mini game and try the Hundo Leago leaderboards.</p>
       </header>

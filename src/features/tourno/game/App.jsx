@@ -11,6 +11,7 @@ import {defaultRules,defaultTitle,bidEditLimit,rosterSize,rosterTiers} from './r
 import {auctionWindow,openingTime} from './auctionTime.mjs'
 import {TournamentTree} from './TournamentTree'
 import './goalLog.css'
+import './worldJuniors.css'
 
 const dayLabel=date=>new Date(date+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})
 const tv=time=>{const [h,m]=time.split(':');return (Number(h)%12||12)+':'+m+(h>=12?' pm':' am')}
@@ -101,11 +102,28 @@ export function Rules({close,room}){
       {r.bankRounds.length>0&&<li><b>Replacement auctions</b><p>Bid with your remaining cap space to fill open spots between rounds. You can spend it all on one skater. New signings score from the next round.</p></li>}
       <li><b>Eliminations</b><p>Only the eight quarterfinal teams advance after the group stage. The relegation game earns no points. All four semifinal teams play for medals. You keep eliminated skaters’ points and their roster spots reopen. Their salaries still count against the cap. Unused cap space earns no points. Equal totals share a rank.</p></li>
       <li><b>Count the points</b><p>Add the defence bonus to each goal or assist by a defenceman. Apply only the multiplier for that game, rounding each credit to two decimals. Group games use base scoring.</p></li>
-      <li><b>Shared rooms</b><p>Join an open room from the lobby before the auction starts. Invite links and room codes also work. At least two managers must sign a skater for the result to count.</p></li>
+      <li><b>Shared rooms</b><p>{room&&room.phase!=='waiting'
+        ?'Registration is closed. The standings, rosters and games are public. Chat is for room managers.'
+        :'Join an open room before the auction starts. Invite links and room codes also work.'} At least two managers must sign a skater for the result to count.</p></li>
     </ol>
     <button className="primary wide" onClick={close}>Got it</button>
   </Modal>
 }
+export function WorldJuniorsBanner({countries,spectator,children}){
+  return <section className="ht-world" aria-label="World Juniors">
+    <div className="ht-world-art"><Arena/></div>
+    <div className="ht-world-copy">
+      <div className="kicker"><span className="dash"/>Edmonton &amp; Red Deer</div>
+      <h1>World <i>Juniors</i></h1>
+      <div className="period">Dec 26, 2026 <span>–</span> Jan 5, 2027</div>
+    </div>
+    <div className="ht-world-actions">
+      {spectator?<span className="ht-viewer">Spectating · Read only</span>:children}
+      <RosterMenu countries={countries}/>
+    </div>
+  </section>
+}
+
 export function Lobby({event,send,busy,resume,name,account,draft,onViewRoster,recent=[],invitation='',invalidInvite=false}){
   const modes={local:'Shared room',join:'Use code'}
   const [mode,setMode]=useState(draft?.mode??(invitation||invalidInvite?'join':'local'))

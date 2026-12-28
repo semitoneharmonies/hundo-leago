@@ -1,16 +1,20 @@
+import { dateTimeFormatter } from '../../shared/vancouverTime.js';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Home, Plane } from "lucide-react";
 import { ErrorBlock, PositionTag } from "../../components/HundoUi.jsx";
 import { injuryNameProps } from "../../shared/playerInjury.js";
+import { PlayerName } from "../players/PlayerName.jsx";
 import { matchupWeeksQuery } from "../competition/competitionQueries.js";
+import { competitionWeek } from "../competition/competitionWeek.js";
 import { rosterScheduleQuery } from "./rosterScheduleQueries.js";
 import { fantasyPointsPerGame } from "./rosterStatistics.js";
+import { money, fantasyPoints } from "../../shared/hundoFormat.js";
 import styles from "./RosterSchedule.module.css";
 
 const CATEGORIES = [["Active", "Active roster"], ["Bench", "Bench"], ["Injured Reserve", "Injured reserve"], ["Prospect", "Prospects"]];
 const NHL_TEAMS = new Set("ANA ARI BOS BUF CAR CBJ CGY CHI COL DAL DET EDM FLA LAK MIN MTL NJD NSH NYI NYR OTT PHI PIT SEA SJS STL TBL TOR UTA VAN VGK WPG WSH".split(" "));
-const format = (ms, timeZone, options) => new Intl.DateTimeFormat("en-CA", { timeZone, ...options }).format(ms);
+const format = (ms, timeZone, options) => dateTimeFormatter("en-CA", { timeZone, ...options }).format(ms);
 const dateLabel = (ms, zone) => format(ms, zone, { month: "short", day: "numeric" });
 const normalizeTeam = (value) => ({ LA: "LAK", NJ: "NJD", SJ: "SJS", TB: "TBL", MON: "MTL", WSH: "WSH" }[value] || value);
 
@@ -57,13 +61,21 @@ function compareRows(left, right) {
 }
 
 export function RosterSchedule({ workspace, httpClient, nowMs, renderMoveActions }) {
+  return <TeamRosterSchedule key={`${workspace.league.id}:${workspace.season.id}:${workspace.team.id}`}
+    workspace={workspace} httpClient={httpClient} nowMs={nowMs} renderMoveActions={renderMoveActions} />;
+}
+
+function TeamRosterSchedule({ workspace, httpClient, nowMs, renderMoveActions }) {
   const [openedAtMs] = useState(Date.now);
   const currentTime = nowMs ?? openedAtMs;
   const [selectedWeekId, setSelectedWeekId] = useState(null);
   const weeksQuery = useQuery(matchupWeeksQuery(httpClient, workspace.league.id, workspace.season.id));
   const weeks = (weeksQuery.data?.weeks || []).filter((week) => week.status !== "cancelled").sort((a, b) => a.sequence - b.sequence);
-  const defaultWeek = weeks.find((week) => week.startsAtMs <= currentTime && currentTime < week.endsAtMs)
-    || weeks.find((week) => week.startsAtMs > currentTime) || weeks.at(-1);
+  const currentWeek = weeks.find((week) => week.startsAtMs <= currentTime && currentTime < week.endsAtMs);
+  const currentLocked = currentWeek && workspace.rosterLocks?.some((lock) =>
+    lock.weekId === currentWeek.id);
+  const nextWeek = currentLocked ? weeks[weeks.indexOf(currentWeek) + 1] : null;
+  const defaultWeek = nextWeek || currentWeek || weeks.find((week) => week.startsAtMs > currentTime) || weeks.at(-1);
   const week = weeks.find((item) => item.id === selectedWeekId) || defaultWeek;
   const selectedIndex = weeks.findIndex((item) => item.id === week?.id);
   const schedule = useQuery(rosterScheduleQuery(httpClient, workspace.league.id, workspace.season.id, week?.id));
@@ -88,11 +100,11 @@ export function RosterSchedule({ workspace, httpClient, nowMs, renderMoveActions
         <div className={styles.weekPicker}>
           <button type="button" aria-label="Previous matchup week" disabled={selectedIndex <= 0} onClick={() => setSelectedWeekId(weeks[selectedIndex - 1].id)}><ChevronLeft /></button>
           <label><span className={styles.srOnly}>Matchup week</span><select value={week.id} onChange={(event) => setSelectedWeekId(event.target.value)}>
-            {weeks.map((item) => <option key={item.id} value={item.id}>Week {item.sequence} · {dateLabel(item.startsAtMs, timeZone)}–{dateLabel(item.endsAtMs - 1, timeZone)}</option>)}
+            {weeks.map((item) => <option key={item.id} value={item.id}>{competitionWeek(item)} · {dateLabel(item.startsAtMs, timeZone)}–{dateLabel(item.endsAtMs - 1, timeZone)}</option>)}
           </select></label>
           <button type="button" aria-label="Next matchup week" disabled={selectedIndex >= weeks.length - 1} onClick={() => setSelectedWeekId(weeks[selectedIndex + 1].id)}><ChevronRight /></button>
         </div>
-        <span className={styles.zone}>Times in {timeZone === "America/Vancouver" || timeZone === "America/Los_Angeles" ? "Pacific" : timeZone.replaceAll("_", " ")}</span>
+        <span className={styles.zone}>Times in {timeZone === "America/Vancouver" ? "Vancouver, BC" : timeZone.replaceAll("_", " ")}</span>
       </div>
     </div>
     {schedule.isError ? <ErrorBlock error={schedule.error} fallback="The NHL schedule is unavailable." recovery="Try again shortly." action={<button type="button" onClick={() => schedule.refetch()}>Try again</button>} />
@@ -109,8 +121,17 @@ export function RosterSchedule({ workspace, httpClient, nowMs, renderMoveActions
                 return <article className={styles.player} key={player.ownershipId || player.playerId} aria-label={`${player.name} schedule`}>
                   <div className={styles.identity}>
                     <PositionTag position={player.normalizedPosition} category={player.rosterCategory} />
-                    <div><strong className={nameClasses} title={injury.title || (player.onTradeBlock ? "On trade block" : undefined)}>{player.name}</strong><span className={styles.playerMeta}>{team || "No NHL team"}</span></div>
+                    <div><PlayerName playerId={player.playerId} leagueId={workspace.league.id} httpClient={httpClient}
+                      title={injury.title || (player.onTradeBlock ? "On trade block" : undefined)}><strong className={nameClasses}>{player.name}</strong></PlayerName><span className={styles.playerMeta}>{team || "No NHL team"}</span></div>
                   </div>
+                  <span className={styles.salary} title="Salary after retained salary">
+                    <strong>{money(player.contract ? player.contract.aavCents - (player.contract.retainedAavCents ?? 0) : null)}</strong>
+                    <small className={styles.pointsUnit}>Salary</small>
+                  </span>
+                  <span className={styles.fp} title="Season fantasy points">
+                    <strong>{fantasyPoints(player.statistics?.fantasyPointsHundredths)}</strong>
+                    <small className={styles.pointsUnit}>FP</small>
+                  </span>
                   <span className={styles.fpg} title="Fantasy points per game">
                     <strong>{fpg == null ? "—" : fpg.toFixed(2)}</strong>
                     <small className={styles.pointsUnit}>FPG</small>

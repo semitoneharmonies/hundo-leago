@@ -253,6 +253,21 @@ export function validateMatchupDetail(data) {
 
 export function validateStandings(data) {
   contract(data?.code === "MATCHUP_STANDINGS_FOUND", "The standings code is invalid.");
+  if (data.playoffs !== undefined) {
+    const playoffs = object(data.playoffs, "The playoff schedule is invalid.");
+    contract(typeof playoffs.configured === "boolean" && typeof playoffs.canConfigure === "boolean" &&
+      playoffs.qualifiers === 8 && Array.isArray(playoffs.windows) && playoffs.windows.length === 4 &&
+      Array.isArray(playoffs.seeds) && playoffs.startsAtMs < playoffs.endsAtMs, "The playoff bracket is invalid.");
+    for (const round of playoffs.windows) {
+      contract(Array.isArray(round.games) && typeof round.label === "string" &&
+        Number.isSafeInteger(round.startsAtMs) && Number.isSafeInteger(round.endsAtMs), "The playoff round is invalid.");
+      for (const game of round.games) {
+        id(game.id, "The playoff matchup is invalid.");
+        contract([game.home, game.away].every(n=>Number.isInteger(n) && n>0 && n<=playoffs.qualifiers),
+          "The playoff seeds are invalid.");
+      }
+    }
+  }
   validateHealth(data.health);
   integer(data.finalizedResultCount, "The finalized-result count is invalid.");
   integer(data.sourceResultVersion, "The standings source version is invalid.");

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
 import { useSession } from "../session/sessionContext.js";
 import { DailyHeader } from "./DailyHeader.jsx";
+import { DailyGuestAccess } from "./DailyGuestAccess.jsx";
 import { DailyReminders } from "./DailyReminders.jsx";
 import { DailyRoom } from "./DailyRoom.jsx";
 import { DailyHistory } from "./DailyHistory.jsx";
@@ -14,6 +15,7 @@ import { DailyProfile } from "./DailyProfile.jsx";
 import { DailyNotifications } from "./DailyNotifications.jsx";
 import { DailyHelp } from "./DailyHelp.jsx";
 import { DailyScoringGuide } from "./DailyScoringGuide.jsx";
+import { DailyGuideIntroduction } from "./DailyGuideIntroduction.jsx";
 import { DailyAudioProvider, DailyLobbyAudio, DailySoundToggle } from "./DailyAudio.jsx";
 import { DailyAudioContext } from "./dailyAudioContext.js";
 import { useDailyOpeningRefresh } from "./useDailyOpeningRefresh.js";
@@ -89,11 +91,13 @@ function DailyDesk({ session, screen, roomId }) {
     <nav className="hd-nav hd-nav-actions" aria-label="Daily navigation">
       {screen !== "lobby" && <Link className="hd-action hd-back" to={routePaths.daily}>
         <ArrowLeft size={15} aria-hidden="true" />All rooms</Link>}
-      <div className="hd-help-actions"><DailyHelp /><DailyScoringGuide /></div>
+      <DailyGuideIntroduction userId={session.user.id} enabled={screen === "lobby"}>
+        {onOpen => <><DailyHelp onOpen={() => onOpen('overview')} /><DailyScoringGuide onOpen={() => onOpen('scoring')} /></>}
+      </DailyGuideIntroduction>
       {showAudioControls && <div className="hd-audio-actions"><DailySoundToggle auctioneer /><DailySoundToggle /></div>}
     </nav>
     <main className="hd-content">
-      <DailyReminders inDaily />
+      <DailyReminders inDaily dailySession={session} />
       {lobby.isError && <p className="hd-error" role="alert">{lobby.error.message}{" "}
         <button className="hd-action" onClick={() => lobby.refetch()}>Try again</button></p>}
       {mutation.isError && <p className="hd-error" role="alert">{mutation.error.message}</p>}
@@ -140,17 +144,23 @@ export function DailyPage({ screen = "lobby" }) {
     document.title = "Hundo Daily";
     return () => { document.title = previous; };
   }, []);
+  function desk(viewer) {
+    return <DailyAudioProvider key={viewer.user.id} userId={viewer.user.id}>
+      <DailyDesk key={viewer.user.id + screen} session={viewer} roomId={roomId} screen={roomId ? "room" : screen} />
+    </DailyAudioProvider>;
+  }
   return <div className="hl-app-shell hd-site">
     <DailyHeader />
-    {session.status === "authenticated"
-      ? <DailyAudioProvider key={session.user.id} userId={session.user.id}><DailyDesk key={session.user.id + screen} session={session} roomId={roomId} screen={roomId ? "room" : screen} /></DailyAudioProvider>
-      : <><main className="hd-content"><section className="hd-account">
+    {session.status === "authenticated" ? desk(session)
+      : session.status !== "unknown" && !["notifications", "profile"].includes(screen)
+        ? <DailyGuestAccess httpClient={session.httpClient}>{desk}</DailyGuestAccess>
+        : <main className="hd-content"><section className="hd-account">
           <h1>Hundo Daily</h1>
           {session.status === "unknown" ? (session.bootstrapError ? <p role="alert">Account service unavailable.{" "}
             <button onClick={session.retryBootstrap}>Try again</button></p> : <p role="status">Checking your account…</p>)
-            : <><p>Sign in with your Hundo account to join a free daily auction room.</p>
+            : <><p>Sign in to use your Daily account settings.</p>
               <Link className="hd-primary hd-action" to="/#account-access"
                 state={{ dailyReturnTo: pathname }}>Sign in or create an account</Link></>}
-        </section></main></>}
+        </section></main>}
   </div>;
 }

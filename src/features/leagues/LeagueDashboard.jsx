@@ -1,4 +1,6 @@
 import { MatchupCard } from "../../components/MatchupCard.jsx";
+import { competitionWeek } from "../competition/competitionWeek.js";
+import { PlayoffLink } from "../competition/Playoffs.jsx";
 import "./LeagueDashboard.css";
 import "../../styles/mobile-player-tables.css";
 import { RosterActions } from "../rosters/RosterActions.jsx";
@@ -116,11 +118,12 @@ function DashboardHeading({ to, action, ...heading }) {
   return to ? <Link className="hl-dashboard-header-link" to={to} aria-labelledby={heading.id}>{content}</Link> : content;
 }
 
-function MatchupScoreboard({ leagueId, seasonId, teams, week, managedTeam, httpClient, isPending, error }) {
+function MatchupScoreboard({ leagueId, seasonId, teams, week, managedTeam, httpClient, isPending, error, playoffs }) {
   return <Surface className="hl-dashboard-matchup" aria-labelledby="dashboard-matchup-title">
-    <PanelHeading eyebrow="League matchups" title={week ? `Week ${week.sequence}` : isPending || error ? "Current competition" : "No current matchup week"}
+    <PanelHeading eyebrow="League matchups" title={week ? competitionWeek(week) : isPending || error ? "Current competition" : "No current matchup week"}
       description={week ? dateRange(week.startsAtMs, week.endsAtMs) : undefined}
       id="dashboard-matchup-title" action={<TextLink to={routePaths.leagueMatchups(leagueId)}>All matchups</TextLink>} />
+    <PlayoffLink playoffs={playoffs} leagueId={leagueId} />
     {isPending ? <LoadingBlock>Loading the current matchup week…</LoadingBlock>
       : error ? <ErrorBlock error={error} fallback="The current matchup week could not be loaded." />
       : !week ? <EmptyBlock title="No matchup is active">The schedule page will show upcoming or completed weeks when available.</EmptyBlock>
@@ -1262,6 +1265,7 @@ export function LeagueDashboard({ league, teams, session }) {
 
       <div className={`hl-dashboard__hero${commissioner ? " hl-dashboard__hero--commissioner" : ""}`}>
         <MatchupScoreboard leagueId={leagueId} seasonId={seasonId} teams={teams} week={week}
+          playoffs={standings.data?.playoffs}
           managedTeam={managedTeam} httpClient={session.httpClient}
           isPending={enabled && currentWeek.isPending} error={currentWeek.error} />
         {commissioner ? (

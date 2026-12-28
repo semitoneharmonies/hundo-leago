@@ -1,0 +1,75 @@
+@scope (.ht-game) {
+  .ht-world {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    position:relative; padding:20px clamp(16px,2.4vw,42px); border-radius:12px;
+    border:1px solid var(--line); background:linear-gradient(110deg,#0b1730,#102032 70%,#102333);
+  }
+  .ht-world-art {position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+  .ht-world-art .arena {
+    inset:auto;right:clamp(175px,21vw,380px);height:100%;width:auto;z-index:auto;
+    mask-image:linear-gradient(to right,transparent,#000 55% 86%,transparent);
+  }
+  .ht-world-art .arenaCup {transform:translate(531px,63px)}
+  .ht-world-copy {position:relative;text-shadow:0 2px 6px #070d1c}
+  .ht-world h1 {margin:6px 0 10px;color:white;font:900 clamp(44px,5.4vw,84px)/.98 var(--hl-font-display);text-transform:uppercase}
+  .ht-world i {font-style:normal}
+  .ht-world .period {font-size:clamp(12px,1.1vw,16px)}
+  .ht-world-actions {display:flex;align-items:center;gap:16px;position:relative}
+  .ht-world-actions .rosterChoices {z-index:10}
+  .ht-world-actions .hd-chat-launch {display:flex;position:relative;inset:auto;min-height:44px;width:44px}
+  .ht-world-actions .hd-chat-face {
+    color:var(--hl-accent);background:linear-gradient(140deg,#294329,#102232);
+    border-color:var(--accent-border);box-shadow:0 0 12px #b4f24124;
+    width:44px;height:44px;border-radius:8px;
+  }
+  .ht-world-actions .hd-chat-unread {background:var(--hl-accent);color:var(--bg)}
+  .ht-viewer {font-weight:600;font-size:12px;color:var(--subtle)}
+  .ht-world + .ht-room-tools .notice {overflow-wrap:anywhere;min-width:0}
+  .ht-world + .ht-room-tools .clock {font-size:18px}
+  .ht-world .hd-chat {
+    position:fixed;inset:0;margin:auto;width:min(430px,94vw);height:min(560px,92dvh);
+    max-height:92dvh;border-color:var(--accent-border);padding:0;
+  }
+  .ht-world .hd-chat-heading {background:var(--strip);position:static}
+  .ht-world .hd-chat .hd-action {min-height:38px;padding:7px 12px;border:1px solid var(--rule)}
+  .ht-world .hd-chat .hd-primary {color:var(--bg);background:var(--hl-accent);font-weight:700}
+  .ht-world .hd-chat :is(.hd-chat-username,.hd-chat-readonly) {color:var(--hl-accent)}
+  .ht-world .hd-chat :is(.hd-chat-reaction-badge,.hd-chat-reactions button[aria-pressed=true]) {
+    background:var(--tint);color:var(--hl-accent);border-color:var(--accent-border);
+  }
+  @media(max-width:1390px) {
+    .ht-world-actions:has(.ht-viewer) {flex-direction:column-reverse;gap:6px}
+  }
+  @media(max-width:1050px) {
+    .ht-world-art .arena {right:200px}
+    .ht-world h1 {font-size:4.6vw}
+  }
+  @media(max-width:780px) {
+    .ht-world {padding:0;display:block}
+    .ht-world-copy {padding:14px 15px}
+    .ht-world-art {bottom:57px}
+    .ht-world-art .arena {right:0;mask-image:linear-gradient(to right,transparent,#000 66%)}
+    .ht-world h1 {font-size:clamp(32px,6.2vw,48px)}
+    .ht-world .kicker {font-size:10px;letter-spacing:.9px}
+    .ht-world .period {font-size:clamp(10px,2.7vw,13px)}
+    .ht-world .period span {padding:0}
+    .ht-world .ht-world-actions {padding:6px 12px;border-top:1px solid var(--line);justify-content:space-between;flex-direction:row}
+    .ht-world-actions .hd-chat-launch {width:auto;gap:9px}
+    .ht-world-actions .hd-chat-launch::after {content:"Chat";font-size:13px;color:var(--hl-accent)}
+    .ht-world-actions .hd-chat-unread {right:auto;left:29px;top:-2px}
+    .ht-world + .ht-room-tools {flex-wrap:wrap;gap:6px}
+    .ht-world + .ht-room-tools .notice {font-size:9px;letter-spacing:.6px;max-width:calc(100% - 115px)}
+    .ht-world + .ht-room-tools .notice:only-child {max-width:100%}
+    .ht-world + .ht-room-tools:has(.clock) .notice {flex-basis:100%;max-width:none}
+  }
+  @media(max-width:520px) {
+    .ht-world h1 {font-size:clamp(32px,10.2vw,50px);line-height:.91}
+    .ht-world i {display:block}
+    .ht-world-art .arena {right:-10px}
+    .ht-viewer {font-size:10px}
+  }
+}
+.ht-site .ht-bar .ht-login {color:#0b1220}
+@media(max-width:640px) {
+  .ht-bar .ht-login {font-size:12px;padding:10px;white-space:nowrap}
+}

@@ -25,7 +25,8 @@ async function readSiteClock() {
 }
 
 async function dailyRequest(session, path, options) {
-  const { data, meta } = await session.httpClient.request(dailyApiRoot + path, {
+  const root = session.status === "guest" ? dailyApiRoot + "/guest" : dailyApiRoot;
+  const { data, meta } = await session.httpClient.request(root + path, {
     authenticated: true, dataKind: "object", includeServerTime: true, ...options,
   });
   validateDailyLiveScoring(data?.room?.live);

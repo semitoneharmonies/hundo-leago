@@ -6485,24 +6485,45 @@ textarea {
 .hl-dashboard-roster__identity.has-team-pattern {
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
 }
 
-.hl-dashboard-roster__identity.has-team-pattern::before {
+.hl-dashboard-roster__identity.has-team-pattern .hl-panel-heading {
+  padding-inline: clamp(24px, 6cqw, 44px) 14px;
+  gap: 12px;
+}
+
+.hl-dashboard-roster__identity.has-team-pattern .hl-panel-heading > div:first-child {
+  position: relative;
+  isolation: isolate;
+  overflow-wrap: anywhere;
+}
+
+/* The fade follows wrapped names and leaves the rest of the pattern untouched. */
+.hl-dashboard-roster__identity.has-team-pattern .hl-panel-heading > div:first-child::before {
   position: absolute;
-  inset: 0;
+  z-index: -1;
+  inset: -32px clamp(-96px, -13cqw, -32px) -32px clamp(-36px, -5cqw, -18px);
   background: linear-gradient(
     90deg,
-    rgb(2 6 23 / 82%) 0%,
-    rgb(2 6 23 / 64%) 64%,
-    rgb(2 6 23 / 78%) 100%
+    transparent,
+    #091121 clamp(18px, 5cqw, 36px),
+    #091121 calc(100% - clamp(32px, 13cqw, 96px)),
+    transparent
   );
   content: "";
   pointer-events: none;
 }
 
-.hl-dashboard-roster__identity.has-team-pattern > .hl-panel-heading {
+.hl-dashboard-roster__identity.has-team-pattern .hl-panel-heading__action {
   position: relative;
-  z-index: 1;
+  border-radius: 5px;
+  background: #091121;
+  padding: 5px 8px;
+}
+
+.hl-dashboard-roster__identity.has-team-pattern .hl-dashboard-header-link:focus-visible {
+  outline-offset: -3px;
 }
 
 .hl-dashboard-roster__identity.has-team-pattern .hl-panel-heading h2 {

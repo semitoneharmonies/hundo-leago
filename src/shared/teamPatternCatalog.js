@@ -17,11 +17,16 @@ function svgUrl(content) {
   return `url("data:image/svg+xml,${encodeURIComponent(content)}")`;
 }
 
-function svgPattern(background, body, viewBox = "0 0 480 180") {
+function svgPattern(background, body, width = 480, height = 180) {
   return svgUrl(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" preserveAspectRatio="none">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
       `<rect width="100%" height="100%" fill="${background}"/>${body}</svg>`
   );
+}
+
+// Continue organic shapes past either cut edge, including their original curves.
+function wrapEdges(body, id = "motif") {
+  return `<g id="${id}">${body}</g><use href="#${id}" x="-480"/><use href="#${id}" x="480"/>`;
 }
 
 function template(
@@ -30,7 +35,7 @@ function template(
   group,
   colourCount,
   paint,
-  { size = "cover", repeat = "no-repeat" } = {}
+  { size = "auto 100%", repeat = "repeat-x" } = {}
 ) {
   return Object.freeze({
     id,
@@ -46,7 +51,7 @@ function template(
 function tiger({ one, two }) {
   return svgPattern(
     one,
-    `<g fill="${two}">` +
+    wrapEdges(`<g fill="${two}">` +
       `<path d="M-18-8H30C32 20 44 50 70 76C48 63 18 39-18 10Z"/>` +
       `<path d="M62-8H110C112 20 124 51 150 78C128 64 98 40 62 10Z"/>` +
       `<path d="M142-8H190C192 20 204 49 230 74C208 62 178 38 142 9Z"/>` +
@@ -59,7 +64,7 @@ function tiger({ one, two }) {
       `<path d="M282 188H330C332 160 344 131 370 106C348 118 318 142 282 171Z"/>` +
       `<path d="M362 188H410C412 160 424 129 450 102C428 116 398 140 362 170Z"/>` +
       `<path d="M442 188H490C492 160 504 131 530 106C508 118 478 142 442 171Z"/>` +
-    `</g>`
+    `</g>`)
   );
 }
 
@@ -90,7 +95,7 @@ function leopard({ one, two, three }) {
 function cowhide({ one, two }) {
   return svgPattern(
     one,
-    `<g fill="${two}">` +
+    wrapEdges(`<g fill="${two}">` +
       `<path d="M-15 18C17-8 72-5 88 25C103 52 72 71 39 64C7 58-20 48-15 18Z"/>` +
       `<path d="M128-12C166-18 202 3 197 34C192 62 157 73 126 54C101 39 101 3 128-12Z"/>` +
       `<path d="M260 12C294-7 344 4 354 35C362 62 329 82 296 70C260 57 239 32 260 12Z"/>` +
@@ -98,30 +103,30 @@ function cowhide({ one, two }) {
       `<path d="M42 111C75 86 122 97 130 129C137 158 106 183 69 177C31 171 18 130 42 111Z"/>` +
       `<path d="M194 103C224 82 267 94 272 126C277 155 246 176 216 166C184 155 169 121 194 103Z"/>` +
       `<path d="M344 111C374 88 424 97 434 130C444 160 407 183 371 173C337 164 320 130 344 111Z"/>` +
-    `</g>`
+    `</g>`)
   );
 }
 
 function camouflage({ one, two, three }) {
   return svgPattern(
     one,
-    `<g fill="${two}">` +
-      `<path d="M-20 30C29-7 85 4 112 35C132 58 105 81 71 76C34 70 7 87-20 70Z"/>` +
+    wrapEdges(`<g fill="${two}">` +
+      `<path d="M-20 30C29-7 85 4 112 35C132 58 105 81 71 76C34 70 7 87-20 70Q-46 50-20 30Z"/>` +
       `<path d="M196-10C240-18 281 9 282 36C284 62 250 73 218 62C187 51 166 11 196-10Z"/>` +
-      `<path d="M348 90C390 61 448 79 493 118V180H374C345 157 324 111 348 90Z"/>` +
-    `</g>` +
-    `<g fill="${three}">` +
+      `<path d="M348 90C390 61 448 79 493 118Q533 164 481 186H374C345 157 324 111 348 90Z"/>` +
+    `</g>`) +
+    wrapEdges(`<g fill="${three}">` +
       `<path d="M84 109C120 78 179 83 197 117C214 149 177 177 136 170C98 163 58 132 84 109Z"/>` +
       `<path d="M298 16C334-9 388-2 405 31C422 63 386 88 349 80C311 72 272 35 298 16Z"/>` +
-      `<path d="M-18 143C13 119 52 128 65 154C72 168 66 178 57 188H-18Z"/>` +
-    `</g>`
+      `<path d="M-18 143C13 119 52 128 65 154C72 168 66 178 57 188H-18Q-44 161-18 143Z"/>` +
+    `</g>`, "foreground")
   );
 }
 
 function snakeScales({ one, two, three }) {
   const cells = [];
   for (let row = -1; row < 7; row += 1) {
-    for (let column = -1; column < 12; column += 1) {
+    for (let column = -1; column <= 12; column += 1) {
       const x = column * 44 + (row % 2 === 0 ? 0 : 22);
       const y = row * 31;
       const fill = (row + column) % 4 === 0 ? three : one;
@@ -130,7 +135,7 @@ function snakeScales({ one, two, three }) {
       );
     }
   }
-  return svgPattern(one, cells.join(""));
+  return svgPattern(one, cells.join(""), 12 * 44);
 }
 
 function honeycomb({ one, two }) {
@@ -157,7 +162,7 @@ function honeycomb({ one, two }) {
       );
     }
   }
-  return svgPattern(one, cells.join(""));
+  return svgPattern(one, cells.join(""), 14 * 34);
 }
 
 function argyle({ one, two, three }) {
@@ -167,30 +172,34 @@ function argyle({ one, two, three }) {
       `<rect width="112" height="80" fill="${one}"/>` +
       `<path d="M56 2L108 40L56 78L4 40Z" fill="${two}"/>` +
       `<path d="M-2 0L114 80M114 0L-2 80" fill="none" stroke="${three}" stroke-width="4"/>` +
-      `</pattern></defs><rect width="100%" height="100%" fill="url(#argyle)"/>`
+      `</pattern></defs><rect width="100%" height="100%" fill="url(#argyle)"/>`,
+    112, 80
   );
 }
 
 function chevrons({ one, two, three }) {
   return svgPattern(
     one,
-    `<path d="M-20 12L120 70L260 12L400 70L520 20V54L400 104L260 46L120 104L-20 46Z" fill="${two}"/>` +
-      `<path d="M-20 82L120 140L260 82L400 140L520 90V124L400 174L260 116L120 174L-20 116Z" fill="${three}"/>`
+    `<path d="M0 12L140 70L280 12V46L140 104L0 46Z" fill="${two}"/>` +
+      `<path d="M0 82L140 140L280 82V116L140 174L0 116Z" fill="${three}"/>`,
+    280
   );
 }
 
 function oceanWaves({ one, two, three }) {
   return svgPattern(
     one,
-    `<path d="M-30 74C25 26 80 26 135 74S245 122 300 74S410 26 510 74V126C455 78 400 78 345 126S235 174 180 126S70 78-30 126Z" fill="${two}"/>` +
-      `<path d="M-30 116C25 76 80 76 135 116S245 156 300 116S410 76 510 116V180H-30Z" fill="${three}"/>`
+    `<path d="M0 74C55 26 110 26 165 74S275 122 330 74V126C275 174 220 174 165 126S55 78 0 126Z" fill="${two}"/>` +
+      `<path d="M0 116C55 76 110 76 165 116S275 156 330 116V180H0Z" fill="${three}"/>`,
+    330
   );
 }
 
 function angularPeak({ one, two }) {
   return svgPattern(
     one,
-    `<path d="M-20 122L120 42L240 122L360 42L500 122V160L360 80L240 160L120 80L-20 160Z" fill="${two}"/>`
+    `<path d="M0 122L120 42L240 122V160L120 80L0 160Z" fill="${two}"/>`,
+    240
   );
 }
 
@@ -286,10 +295,10 @@ export const TEAM_PATTERN_TEMPLATES = Object.freeze([
   template("chevrons", "Chevrons", GROUPS.pattern, 3, chevrons),
   template("ocean-waves", "Ocean waves", GROUPS.pattern, 3, oceanWaves),
   template("two-colour-gradient", "Two-colour gradient", GROUPS.pattern, 2, ({ one, two }) =>
-    `linear-gradient(135deg, ${one} 0%, ${two} 100%)`
+    `repeating-linear-gradient(135deg, ${one} 0, ${two} 96px, ${one} 192px)`
   ),
   template("three-colour-gradient", "Three-colour gradient", GROUPS.pattern, 3, ({ one, two, three }) =>
-    `linear-gradient(135deg, ${one} 0%, ${two} 50%, ${three} 100%)`
+    `repeating-linear-gradient(135deg, ${one} 0, ${two} 64px, ${three} 128px, ${two} 192px, ${one} 256px)`
   ),
 ]);
 

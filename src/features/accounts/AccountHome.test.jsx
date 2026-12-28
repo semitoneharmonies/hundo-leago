@@ -34,6 +34,11 @@ function noSession() {
   );
 }
 
+function noLeagues() {
+  return jsonResponse({ data: { code: "LEAGUES_FOUND", leagues: [] },
+    meta: { requestId: "request-leagues" } });
+}
+
 const RESET_RECEIPT = Object.freeze({
   backupId: `backup-v1-${"a".repeat(64)}`,
   fixtureBuildId: "m7-10-release-qa",
@@ -112,6 +117,28 @@ function SessionProbe() {
 }
 
 describe("AccountHome", () => {
+  it("offers guest play and tournament viewing without signing in", async () => {
+    renderWithProviders(<AccountHome />, {
+      enableSession: true, config, sessionOptions: { fetchImpl: vi.fn(async () => noSession()) },
+    });
+    expect(await screen.findByRole("link", { name: "Play Hundo Daily as a guest" })).toHaveAttribute("href", "/daily");
+    expect(screen.getByRole("link", { name: "Watch Hundo Tourno" })).toHaveAttribute("href", "/tourno");
+  });
+
+  it("reopens Tourno on a fresh visit with an existing session", async () => {
+    const key = "hundo:last-area:v1:receipt-administrator";
+    localStorage.setItem(key, JSON.stringify({ product: "tourno" }));
+    try {
+      const fetchImpl = vi.fn(async () => authenticatedReceiptSession());
+      renderWithProviders(<Routes>
+        <Route path="/" element={<AccountHome />} />
+        <Route path="/tourno" element={<h1>World Juniors</h1>} />
+      </Routes>, { enableSession: true, config, sessionOptions: { fetchImpl } });
+      expect(await screen.findByRole("heading", { name: "World Juniors" })).toBeInTheDocument();
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    } finally { localStorage.removeItem(key); }
+  });
+
   it("keeps account forms hidden while session state is unknown", () => {
     const fetchImpl = vi.fn(() => new Promise(() => {}));
     renderWithProviders(<AccountHome />, {
@@ -126,8 +153,8 @@ describe("AccountHome", () => {
     expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
   });
 
-  it("redirects an existing authenticated session to league selection", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(
+  it("redirects an existing authenticated account without leagues to Daily", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(
       jsonResponse({
         data: {
           csrfToken: "B".repeat(43),
@@ -150,12 +177,12 @@ describe("AccountHome", () => {
         },
         meta: { requestId: "request-existing" },
       })
-    );
+    ).mockImplementation(async () => noLeagues());
 
     renderWithProviders(
       <Routes>
         <Route path="/" element={<AccountHome />} />
-        <Route path="/leagues" element={<h1>League selection</h1>} />
+        <Route path="/daily" element={<h1>Daily lobby</h1>} />
       </Routes>,
       {
         enableSession: true,
@@ -165,7 +192,7 @@ describe("AccountHome", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "League selection" })
+      await screen.findByRole("heading", { name: "Daily lobby" })
     ).toBeInTheDocument();
     expect(screen.queryByText("Existing Manager")).toBeNull();
   });
@@ -290,11 +317,11 @@ describe("AccountHome", () => {
           },
           201
         )
-      );
+      ).mockImplementation(async () => noLeagues());
     const view = renderWithProviders(
       <Routes>
         <Route path="/" element={<AccountHome />} />
-        <Route path="/leagues" element={<SessionProbe />} />
+        <Route path="/daily" element={<SessionProbe />} />
       </Routes>,
       {
         enableSession: true,
@@ -328,7 +355,7 @@ describe("AccountHome", () => {
         name: "Signed in as New Staging Manager",
       })
     ).toBeInTheDocument();
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
   it("uses the same generic result for a password-reset request", async () => {
@@ -407,7 +434,7 @@ describe("AccountHome", () => {
     });
   });
 
-  it.each(["manager@example.test", "Manager Example"])("navigates a successful %s sign-in to league selection", async (identifier) => {
+  it.each(["manager@example.test", "Manager Example"])("navigates a successful %s sign-in without leagues to Daily", async (identifier) => {
     const sessionData = {
       csrfToken: "B".repeat(43),
       session: {
@@ -435,11 +462,11 @@ describe("AccountHome", () => {
           data: sessionData,
           meta: { requestId: "request-success" },
         })
-      );
+      ).mockImplementation(async () => noLeagues());
     const view = renderWithProviders(
       <Routes>
         <Route path="/" element={<AccountHome />} />
-        <Route path="/leagues" element={<h1>League selection</h1>} />
+        <Route path="/daily" element={<h1>Daily lobby</h1>} />
       </Routes>,
       {
         enableSession: true,
@@ -462,7 +489,7 @@ describe("AccountHome", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "League selection" })
+        screen.getByRole("heading", { name: "Daily lobby" })
       ).toBeInTheDocument()
     );
     expect(login).toHaveValue("");

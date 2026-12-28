@@ -236,6 +236,7 @@ async function installHeaderFixture(page, { authenticated = true, logoutFails = 
       code: "NOTIFICATIONS_FOUND", notifications: [notification, { ...notification, id: "header-notification-2" }],
       page: { nextCursor: null },
     });
+    if (method === "GET" && path === "/daily/guest/session") return answer({ user: null });
     if (method === "GET" && path === "/daily/rooms") return answer({
       rooms: [], slate, slateOptions: [slate], practiceSlate: { ...slate, status: "available" }, slateUnavailable: false,
     });

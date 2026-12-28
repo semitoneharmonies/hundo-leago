@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Link2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
 import { dailyKey, dailyNow, dailyRead, dailyWrite, formatDay, formatTime, formatRoomTime, phaseLabels, rememberParticipation, roomPath } from "./dailyApi.js";
@@ -11,6 +12,39 @@ import { useDailyOpeningRefresh } from "./useDailyOpeningRefresh.js";
 import { DailySlateGames } from "./DailySlateGames.jsx";
 import { DailyAuctionOpeningBanner } from "./DailyAuctionOpeningBanner.jsx";
 import { capRateText } from "./dailyRoomOptions.js";
+
+function RoomInvite({ roomId }) {
+  const [status, setStatus] = useState("idle");
+  const link = new URL(routePaths.dailyRoom(roomId), window.location.origin).href;
+
+  useEffect(() => {
+    if (status !== "copied") return;
+    const timer = setTimeout(() => setStatus("idle"), 2500);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  async function copyInvite() {
+    setStatus("copying");
+    try {
+      await navigator.clipboard.writeText(link);
+      setStatus("copied");
+    } catch {
+      setStatus("manual");
+    }
+  }
+
+  return <>
+    <button type="button" className="hd-action hd-room-invite" onClick={copyInvite} disabled={status === "copying"}>
+      {status === "copied" ? <Check size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
+      <span aria-live="polite">{status === "copied" ? "Link copied" : "Copy invite link"}</span>
+    </button>
+    {status === "manual" && <div className="hd-room-invite-manual">
+      <span role="status">Couldn't copy automatically. Select and copy the link below.</span>
+      <input aria-label="Room invite link" readOnly value={link}
+        onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()} />
+    </div>}
+  </>;
+}
 
 function RoomClock({ room }) {
   const waiting = room.phase === "waiting";
@@ -72,11 +106,12 @@ export function DailyRoom({ session, roomId, primary = false, outlineColour }) {
         <button className="hd-action" onClick={() => result.refetch()}>Try again</button></p>}
   </section>;
   const bidding = room.phase === "waiting" || room.phase === "auction";
-  const canJoin = !room.joined && room.memberCount < room.capacity && bidding;
+  const acceptingMembers = bidding && room.memberCount < room.capacity;
+  const canJoin = !room.joined && acceptingMembers;
   const commish = room.commissionerName || room.members.find(member => member.id === room.commissionerId)?.name;
   const Heading = primary ? "h1" : "h2";
   return <article className="hd-room-box" data-room-outline={room.outlineColour || outlineColour} aria-labelledby={"hd-room-" + room.id}>
-    {(room.joined || room.allowSpectatorChat) && <DailyChat session={session} room={room}/>}
+    {(room.joined || (room.allowSpectatorChat && session.status !== "guest")) && <DailyChat session={session} room={room}/>}
     <header className="hd-room-bar">
       <Heading id={"hd-room-" + room.id}>{room.name}</Heading>
       <span>Commish <b>{commish ?? "—"}</b></span>
@@ -86,6 +121,7 @@ export function DailyRoom({ session, roomId, primary = false, outlineColour }) {
       {bidding && <div className="hd-room-schedule" role="group" aria-label="Auction schedule">
         <span><b>Auction:</b> <time dateTime={room.auctionStartsAt}>{formatRoomTime(room.auctionStartsAt)}</time></span>
         <span><b>Puck Drop:</b> <time dateTime={room.firstGameAt}>{formatRoomTime(room.firstGameAt)}</time></span>
+        {room.joined && acceptingMembers && <RoomInvite key={room.id} roomId={room.id} />}
       </div>}
     </header>
     {bidding && room.games?.length > 0 && <div className="hd-room-slate"><DailySlateGames games={room.games}/></div>}

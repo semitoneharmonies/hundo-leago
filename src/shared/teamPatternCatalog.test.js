@@ -41,6 +41,21 @@ describe("team pattern catalog", () => {
     }
   });
 
+  it("keeps artwork proportional and repeats horizontally in every product", () => {
+    const colours = { primaryColour: "#112233", secondaryColour: "#ddeeff", tertiaryColour: "#cc3300" };
+    for (const entry of TEAM_PATTERN_TEMPLATES) {
+      const { image } = teamPatternPaint(entry.id, colours);
+      expect(entry.repeat).toMatch(/^repeat(-x)?$/);
+      if (image.startsWith("url(")) {
+        const svg = decodeURIComponent(image);
+        expect(svg).not.toContain('preserveAspectRatio="none"');
+        expect(svg).toMatch(/width="\d+" height="\d+" viewBox=/);
+        expect(entry.size).toBe(entry.id === "argyle" ? "112px 80px" : "auto 100%");
+      }
+      if (entry.id.endsWith("-gradient")) expect(image).toContain("repeating-linear-gradient");
+    }
+  });
+
   it("preserves legacy two- and three-colour teams with even splits", () => {
     expect(teamPatternTemplate(null, null).id).toBe("even-two");
     expect(teamPatternTemplate(null, "#cc3300").id).toBe("even-three");

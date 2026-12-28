@@ -1,3 +1,4 @@
+import { dateTimeFormatter } from '../../shared/vancouverTime.js';
 import { commissionerSections, commissionerSectionPath } from '../commissioner/commissionerSections.js';
 import { LeagueCommunications, CandidateCardProgress } from '../commissioner/LeagueCommunications.jsx';
 import { seasonCalendarDefaults } from "./seasonCalendarDefaults.js";
@@ -6,7 +7,7 @@ import { createOperationId } from "../../shared/api/idempotency.js";
 import { candidateDeadlineForWeekOne, suggestedRollovers, draftTimingIssue, MAX_ROLLOVERS } from "./fadScheduleTiming.js";
 import { useLeagueDraftSetup } from "../leagues/useLeagueDraftSetup.js";
 import { useCurrentTime } from "../../shared/useCurrentTime.js";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -18,12 +19,16 @@ import { matchupGameProgressQuery } from "./matchupGameProgressQueries.js";
 import { MatchupScheduleDetails } from "./MatchupScheduleDetails.jsx";
 import { scheduleDay } from "./matchupSchedulePresentation.js";
 import { MatchupTodayDot } from "./MatchupTodayDot.jsx";
+import { TeamMatchupHistory } from "./TeamMatchupHistory.jsx";
+import { competitionWeek } from "./competitionWeek.js";
+import { PlayoffLink, Playoffs } from "./Playoffs.jsx";
 import './MatchupDay.css';
 import { matchupDateLabel, matchupDayRows, selectMatchupDay } from './matchupDaySelection.js';
 import { routePaths } from "../../app/routePaths.js";
 import { PlayerName } from '../players/PlayerName.jsx';
 import { usePromotedHeader } from "../../components/navigationMotion.js";
 import { calendarInputValue, calendarTimestamp } from "../../shared/leagueCalendar.js";
+import { formatSeason } from "../../shared/hundoFormat.js";
 import {
   EmptyBlock,
   ErrorBlock,
@@ -98,29 +103,29 @@ function scoreInputHundredths(value) {
   return Number.isSafeInteger(hundredths) ? hundredths : null;
 }
 
-function weekLabel(sequence, startsAtMs, endsAtMs) {
+function weekLabel(sequence, startsAtMs, endsAtMs, weekKey) {
   const options = { month: "short", day: "numeric", timeZone: "America/Vancouver" };
   const start = new Date(startsAtMs);
   const end = new Date(Math.max(startsAtMs, endsAtMs - 1));
-  const startMonth = new Intl.DateTimeFormat("en-CA", {
+  const startMonth = dateTimeFormatter("en-CA", {
     month: "short",
     timeZone: "America/Vancouver",
   }).format(start);
-  const endMonth = new Intl.DateTimeFormat("en-CA", {
+  const endMonth = dateTimeFormatter("en-CA", {
     month: "short",
     timeZone: "America/Vancouver",
   }).format(end);
   const startText =
     startMonth === endMonth
-      ? new Intl.DateTimeFormat("en-CA", { day: "numeric", timeZone: options.timeZone }).format(start)
-      : new Intl.DateTimeFormat("en-CA", options).format(start);
-  const endText = new Intl.DateTimeFormat(
+      ? dateTimeFormatter("en-CA", { day: "numeric", timeZone: options.timeZone }).format(start)
+      : dateTimeFormatter("en-CA", options).format(start);
+  const endText = dateTimeFormatter(
     "en-CA",
     startMonth === endMonth
       ? { day: "numeric", timeZone: options.timeZone }
       : options
   ).format(end);
-  return `Week ${sequence}: ${startMonth === endMonth ? `${startMonth} ` : ""}${startText}–${endText}`;
+  return `${competitionWeek({sequence,weekKey})}: ${startMonth === endMonth ? `${startMonth} ` : ""}${startText}–${endText}`;
 }
 
 function competitionErrorGuidance(error, context) {
@@ -458,6 +463,7 @@ export function LeagueMatchupsPage() {
           : (
             <>
               {teams.isError && <ErrorMessage error={teams.error} />}
+              <PlayoffLink playoffs={weeks.data?.playoffs} leagueId={leagueId} />
               <Surface className="hl-competition-toolbar hl-matchup-page-controls">
               <label className="hl-field">
                 Season{" "}
@@ -469,7 +475,7 @@ export function LeagueMatchupsPage() {
                 >
                   {seasons.data.map((season) => (
                     <option key={season.id} value={season.id}>
-                      {season.label}
+                      {formatSeason(season.label)}
                     </option>
                   ))}
                 </select>
@@ -485,7 +491,7 @@ export function LeagueMatchupsPage() {
                 >
                   {weeks.data.weeks.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {weekLabel(item.sequence, item.startsAtMs, item.endsAtMs)}
+                      {weekLabel(item.sequence, item.startsAtMs, item.endsAtMs, item.weekKey)}
                     </option>
                   ))}
                 </select>
@@ -509,7 +515,8 @@ export function LeagueMatchupsPage() {
                                 {weekLabel(
                                   week.data.sequence,
                                   week.data.startsAtMs,
-                                  week.data.endsAtMs
+                                  week.data.endsAtMs,
+                                  week.data.weekKey
                                 )}
                               </h2>
                               <StatusBadge>{week.data.status}</StatusBadge>
@@ -869,6 +876,14 @@ export function LeagueStandingsPage() {
   const [correctionPreview, setCorrectionPreview] = useState(null);
   const [correctionNotice, setCorrectionNotice] = useState("");
   const [sort, setSort] = useState({ key: "rank", direction: "asc" });
+  const [expandedTeams, setExpandedTeams] = useState(new Set());
+  function toggleHistory(teamId) {
+    setExpandedTeams(current => {
+      const next = new Set(current);
+      if (next.has(teamId)) next.delete(teamId); else next.add(teamId);
+      return next;
+    });
+  }
   const columns = [["GP", "gamesPlayed"], ["W", "wins"], ["L", "losses"], ["T", "ties"],
     ["PTS", "standingsPoints"], ["PCT", "pointsPercentageHundredths"],
     ["PF", "fantasyPointsForHundredths"], ["PA", "fantasyPointsAgainstHundredths"],
@@ -968,11 +983,13 @@ export function LeagueStandingsPage() {
     scoreInputHundredths(correctionDraft.homeScore) !== null &&
     scoreInputHundredths(correctionDraft.awayScore) !== null;
   return (
-    <CompetitionGate context={context} title="Standings">
+    <CompetitionGate context={context} title="Standings" className="hl-standings-page">
       {standings.isPending || teams.isPending ? <Surface><LoadingBlock>Loading official standings…</LoadingBlock></Surface>
         : standings.isError || teams.isError ? <ErrorMessage error={standings.error || teams.error} />
           : (
             <>
+              <Playoffs key={context.seasonId} playoffs={standings.data.playoffs} leagueId={leagueId} seasonId={context.seasonId}
+                commissioner={commissioner} httpClient={context.session.httpClient} />
               {standings.data.rows.length === 0 ? <Surface><EmptyBlock title="No teams are registered for this season." /></Surface> : (
                 <Surface className="hl-standings-panel">
                 <TableScroll label="League standings">
@@ -993,13 +1010,20 @@ export function LeagueStandingsPage() {
                       (sort.direction === "asc" ? 1 : -1) * (a[sort.key] - b[sort.key]) || a.rank - b.rank
                     ).map((item) => {
                       const team = currentTeams.get(item.teamId) || null;
+                      const expanded = expandedTeams.has(item.teamId);
+                      const historyId = "team-matchup-history-" + item.teamId;
                       return (
+                      <Fragment key={item.teamId}>
                       <tr
                         className={teamColourClass("hl-standings-team-row")}
-                        key={item.teamId}
                         style={teamColourStyle(team)}
+                        onClick={() => toggleHistory(item.teamId)}
                       >
-                        <td>{item.rank}</td><th scope="row">{team?.name || item.teamDisplayName}</th>
+                        <td><span className="hl-standings-rank" data-rank={item.rank}>{item.rank}</span></td>
+                        <th scope="row"><button type="button" className="hl-standings-expand"
+                          aria-expanded={expanded} aria-controls={historyId} onClick={event => { event.stopPropagation(); toggleHistory(item.teamId); }}>
+                          <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>{team?.name || item.teamDisplayName}
+                        </button></th>
                         <td>{item.gamesPlayed}</td><td>{item.wins}</td><td>{item.losses}</td>
                         <td>{item.ties}</td><td>{item.standingsPoints}</td>
                         <td>{points(item.pointsPercentageHundredths)}%</td>
@@ -1007,6 +1031,11 @@ export function LeagueStandingsPage() {
                         <td>{points(item.fantasyPointsAgainstHundredths)}</td>
                         <td>{points(item.fantasyPointsDifferentialHundredths)}</td>
                       </tr>
+                      {expanded && <tr className="hl-standings-history-row"><td colSpan={columns.length + 2}>
+                        <TeamMatchupHistory id={historyId} teamId={item.teamId} teamName={team?.name || item.teamDisplayName}
+                          leagueId={leagueId} seasonId={context.seasonId} results={standings.data.results} teams={currentTeams} httpClient={context.session.httpClient} />
+                      </td></tr>}
+                      </Fragment>
                       );
                     })}</tbody>
                   </table>
@@ -1331,7 +1360,7 @@ function humanizeStatus(value) {
 
 function previewTimestamp(value, timeZone = "America/Vancouver") {
   if (!Number.isSafeInteger(value) || value < 0) return "Not set";
-  return new Intl.DateTimeFormat("en-CA", {
+  return dateTimeFormatter("en-CA", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone,
@@ -1561,7 +1590,7 @@ export function CommissionerCompetitionPage() {
                 >
                   {availableWeeks.map((week) => (
                     <option key={week.id} value={week.id}>
-                      {weekLabel(week.sequence, week.startsAtMs, week.endsAtMs)}
+                      {weekLabel(week.sequence, week.startsAtMs, week.endsAtMs, week.weekKey)}
                     </option>
                   ))}
                 </select>

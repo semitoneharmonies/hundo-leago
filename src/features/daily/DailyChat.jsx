@@ -12,7 +12,8 @@ function savedCursor(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
-export function DailyChat({ session, room }) {
+// Tourno reuses the chat controls with a separate room API and opaque seat IDs.
+export function DailyChat({ session, room, channel }) {
   const audio = useContext(DailyAudioContext);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -24,7 +25,9 @@ export function DailyChat({ session, room }) {
   const titleId = useId(), inputId = useId(), unreadId = useId();
   const client = useQueryClient();
   const path = roomPath(room.id) + '/chat';
-  const options = dailyRead(session, path);
+  const options = channel?.read ?? dailyRead(session, path);
+  const viewer = channel?.viewer ?? session.user.id;
+  const modal = Boolean(channel?.modal);
   const query = useQuery({ ...options, refetchInterval: open ? 5000 : 15000,
     refetchIntervalInBackground: false, retry: false });
   const forbidden = [401, 403, 404].includes(query.error?.status);
@@ -34,10 +37,10 @@ export function DailyChat({ session, room }) {
   useEffect(() => {
     if (!forbidden && Array.isArray(query.data?.messages)) audio?.observeChat(room.id, query.data.messages);
   }, [audio, room.id, query.data, forbidden]);
-  const readKey = `hundo-daily:chat-read:${session.user.id}:${room.id}`;
+  const readKey = `hundo-${channel?.scope ?? 'daily'}:chat-read:${viewer}:${room.id}`;
   const cursor = readCursors[readKey] ?? savedCursor(readKey);
   const lastReadIndex = messages.findIndex(message => message.id === cursor);
-  const unread = messages.slice(lastReadIndex + 1).filter(message => message.userId !== session.user.id).length;
+  const unread = messages.slice(lastReadIndex + 1).filter(message => message.userId !== viewer).length;
   const markRead = useCallback(() => {
     const lastId = messages.at(-1)?.id;
     if (!lastId || lastId === cursor || document.hidden || !visible.current) return;
@@ -45,9 +48,9 @@ export function DailyChat({ session, room }) {
     try { localStorage.setItem(readKey, lastId); } catch { /* Reading still works when device storage is unavailable. */ }
   }, [messages, cursor, readKey]);
   const send = useMutation({
-    mutationFn: ({ value, key }) => dailyWrite(session, path, { text: value }, key),
+    mutationFn: ({ value, key }) => channel ? channel.write({ text: value }, key) : dailyWrite(session, path, { text: value }, key),
     onSuccess: async (data, { value }) => {
-      reportAggregateMetric("feature.daily_chat_send");
+      if (!channel) reportAggregateMetric("feature.daily_chat_send");
       await client.cancelQueries({ queryKey: options.queryKey, exact: true });
       client.setQueryData(options.queryKey, old => old?.messages.length > data.messages.length ? old : data);
       setText(current => current === value ? '' : current);
@@ -58,17 +61,18 @@ export function DailyChat({ session, room }) {
     onError: () => { void query.refetch(); },
   });
   const react = useMutation({
-    mutationFn: input => dailyWrite(session, path + '/reactions', input, crypto.randomUUID()),
+    mutationFn: input => channel ? channel.write(input, channel.newKey()) : dailyWrite(session, path + '/reactions', input, crypto.randomUUID()),
     onSuccess: () => client.invalidateQueries({ queryKey: options.queryKey, exact: true }),
     onError: () => { void query.refetch(); },
   });
   useEffect(() => {
     if (open) {
-      dialog.current?.show();
+      if (modal) dialog.current?.showModal();
+      else dialog.current?.show();
       dialog.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
     else dialog.current?.close();
-  }, [open]);
+  }, [open, modal]);
   useEffect(() => {
     function readVisibleMessages() {
       if (open && follow.current && history.current && !document.hidden) {
@@ -99,18 +103,18 @@ export function DailyChat({ session, room }) {
   function submit(event) {
     event.preventDefault();
     if (!text.trim() || text.length > 280 || readOnly || forbidden || send.isPending || !query.data) return;
-    if (request.current?.value !== text) request.current = { value: text, key: crypto.randomUUID() };
+    if (request.current?.value !== text) request.current = { value: text, key: channel ? channel.newKey() : crypto.randomUUID() };
     send.mutate(request.current);
   }
   return <>
     <button ref={launcher} type="button" className="hd-chat-launch" aria-label={`Chat in ${room.name}`} aria-haspopup="dialog"
       aria-expanded={open} aria-describedby={unread ? unreadId : undefined}
-      title="Room chat" onClick={() => { reportAggregateMetric("feature.daily_chat_open"); follow.current = true; setOpen(true); }}>
+      title="Room chat" onClick={() => { if (!channel) reportAggregateMetric("feature.daily_chat_open"); follow.current = true; setOpen(true); }}>
       <span className="hd-chat-face" aria-hidden="true"><MessageCircle size={21}/><Sparkles className="hd-chat-sparkle" size={12}/></span>
       {unread > 0 && <span className="hd-chat-unread" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
     </button>
     {unread > 0 && <span className="hd-chat-unread-description" id={unreadId}>{unread} unread {unread === 1 ? 'message' : 'messages'}</span>}
-    {open && <div className="hd-chat-shade" aria-hidden="true"/>}
+    {open && !modal && <div className="hd-chat-shade" aria-hidden="true"/>}
     <dialog ref={dialog} className="hd-chat" aria-labelledby={titleId} onClose={() => setOpen(false)}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); close(); } }}>
       <header className="hd-chat-heading"><h2 id={titleId}>{room.name} · Chat</h2>
@@ -121,7 +125,7 @@ export function DailyChat({ session, room }) {
         {query.isPending && <p role="status">Loading messages…</p>}
         {!forbidden && query.data?.messages.map(message => {
           const reactions = message.reactions || [];
-          const mine = reactions.find(item => item.userId === session.user.id)?.reaction;
+          const mine = reactions.find(item => item.userId === viewer)?.reaction;
           const colour = /^#[0-9a-f]{6}$/i.test(message.usernameColour || '') ? message.usernameColour : undefined;
           return <article className="hd-chat-message" key={message.id} tabIndex={0} aria-label={`Message from ${message.username}`}
             onPointerDown={event => { if (event.pointerType === 'touch' && !event.target.closest('button,[data-reaction-badge]')) event.currentTarget.focus(); }}>
@@ -137,7 +141,7 @@ export function DailyChat({ session, room }) {
                 <span className="hd-chat-reaction-names" role="tooltip">{label}</span>
               </span>;
             })}
-            {!readOnly && message.userId !== session.user.id && <div className="hd-chat-reactions">
+            {!readOnly && message.userId !== viewer && <div className="hd-chat-reactions">
               {['like', 'dislike'].map(value => {
                 const people = reactions.filter(item => item.reaction === value).map(item => item.username);
                 const Icon = value === 'like' ? ThumbsUp : ThumbsDown;

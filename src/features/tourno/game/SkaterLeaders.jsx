@@ -1,5 +1,5 @@
-import {useState} from 'react'
-import {ArrowDown,ChartNoAxesColumn,ChevronDown} from 'lucide-react'
+import {useRef,useState} from 'react'
+import {ArrowDown,ArrowUp,ChartNoAxesColumn,ChevronDown} from 'lucide-react'
 import {Flag} from './Flag'
 import './skaterLeaders.css'
 
@@ -19,22 +19,32 @@ export function SkaterLeaders({room,countries}){
   const [position,setPosition]=useState('')
   const [country,setCountry]=useState('')
   const [team,setTeam]=useState('')
-  const [sort,setSort]=useState('P')
+  const [{sort,ascending},setSort]=useState({sort:'P',ascending:false})
+  const scroll=useRef(null)
+  const Arrow=ascending?ArrowUp:ArrowDown
   const byPlayer=new Map(room.form.map(p=>[p.id,p]))
-  const owners=new Map(room.members.flatMap(m=>m.roster.map(s=>[s.playerId,m])))
+  const contracts=new Map(room.members.flatMap(m=>m.roster.map(s=>[s.playerId,{owner:m,price:s.price}])))
   const rows=[]
   for(const p of room.players){
     if(position&&position!==p.position||country&&country!==p.team)continue
-    const owner=owners.get(p.id)
+    const {owner,price}=contracts.get(p.id)??{}
     if(team&&(team==='free'?owner:String(owner?.id)!==team))continue
     const form=byPlayer.get(p.id)
     if(!form)continue
-    rows.push({...p,...form,owner,P:form.goals+form.assists,FP:form.points})
+    rows.push({...p,...form,owner,Salary:price,GP:form.gpIncomplete&&!form.gp?null:form.gp,
+      G:form.goals,A:form.assists,P:form.goals+form.assists,FP:form.points})
   }
-  rows.sort((a,b)=>b[sort]-a[sort]||b.P-a.P||b.FP-a.FP||a.name.localeCompare(b.name,'en'))
-  const sortHeader=(key,label)=><th scope="col" className={'ht-stat-'+key} aria-sort={sort===key?'descending':'none'}>
-    <button type="button" title={label} aria-label={'Rank by '+label} onClick={()=>setSort(key)}>
-      {key}{sort===key&&<ArrowDown size={12} aria-hidden="true"/>}
+  rows.sort((a,b)=>{
+    const x=a[sort],y=b[sort]
+    if((x==null)!==(y==null))return x==null?1:-1
+    return (x==null?0:ascending?x-y:y-x)||b.P-a.P||b.FP-a.FP||a.name.localeCompare(b.name,'en')
+  })
+  const sortHeader=(key,label)=><th scope="col" className={'ht-stat-'+key} aria-sort={sort===key?(ascending?'ascending':'descending'):'none'}>
+    <button type="button" title={label} aria-label={'Rank by '+label} onClick={()=>{
+      setSort({sort:key,ascending:sort===key&&!ascending})
+      scroll.current.scrollTop=0
+    }}>
+      {key}{sort===key&&<Arrow size={11} aria-hidden="true"/>}
     </button>
   </th>
   return <section className="card ht-leaders" aria-label="Top 50 Skaters">
@@ -56,23 +66,25 @@ export function SkaterLeaders({room,countries}){
         {room.members.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
       </Filter>
     </div>
-    <div className="ht-leader-scroll" key={[position,country,team,sort].join('/')} tabIndex={0}
+    <div className="ht-leader-scroll" ref={scroll} key={[position,country,team].join('/')} tabIndex={0}
       role="region" aria-label="Skater rankings">
       <table aria-label="Tournament skaters">
         <colgroup><col/><col className="ht-country-col"/><col className="ht-owner-col"/>
-          <col className="ht-number-col"/><col className="ht-number-col"/><col className="ht-number-col"/>
+          <col className="ht-salary-col"/><col className="ht-number-col"/><col className="ht-number-col"/><col className="ht-number-col"/>
           <col className="ht-p-col"/><col className="ht-fp-col"/></colgroup>
         <thead><tr>
           <th scope="col">Player</th><th scope="col">Country</th><th scope="col">HT team</th>
-          <th scope="col" title="Games played">GP</th><th scope="col" title="Goals">G</th>
-          <th scope="col" title="Assists">A</th>{sortHeader('P','points')}{sortHeader('FP','fantasy points')}
+          {sortHeader('Salary','salary')}{sortHeader('GP','games played')}{sortHeader('G','goals')}
+          {sortHeader('A','assists')}{sortHeader('P','points')}{sortHeader('FP','fantasy points')}
         </tr></thead>
         <tbody>
           {rows.slice(0,50).map((r,index)=>
-            <tr key={r.id} data-mine={r.owner?.id===room.me}>
-              <th scope="row"><div><span>{index+1}</span><bdi>{r.name}</bdi></div></th>
+            <tr key={r.id} data-mine={room.me!=null&&r.owner?.id===room.me}>
+              <th scope="row"><div><span>{index+1}</span><bdi>{r.name}
+                <small className="ht-compact-owner">{r.owner?.name??'Unrostered'}</small></bdi></div></th>
               <td title={countries[r.team]}><div><Flag team={r.team}/><span>{r.team}</span></div></td>
               <td title={r.owner?.name??'Unrostered'}><bdi>{r.owner?.name??'—'}</bdi></td>
+              <td>{r.Salary==null?'—':'$'+r.Salary}</td>
               <td title={r.gpIncomplete?'Some game lineups are unavailable':undefined}>{gamesPlayed(r)}</td>
               <td>{r.goals}</td><td>{r.assists}</td><td>{r.P}</td><td>{r.FP.toFixed(2)}</td>
             </tr>)}

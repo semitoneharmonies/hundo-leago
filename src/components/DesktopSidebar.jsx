@@ -1,4 +1,5 @@
 import { MatchupCard } from "./MatchupCard.jsx";
+import { competitionWeek } from "../features/competition/competitionWeek.js";
 import { LeagueHelpPanel } from "../features/leagues/LeagueHelpPanel.jsx";
 import { commissionerSections, commissionerSectionPath } from "../features/commissioner/commissionerSections.js";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import { leagueSeasonsQuery, leagueTeamsQuery } from "../features/leagues/league
 import { writeLeaguePreference } from "../features/leagues/leaguePreference.js";
 import { currentMatchupWeekQuery, matchupWeekQuery, matchupWeeksQuery } from "../features/competition/competitionQueries.js";
 import { leagueAuthorityLabel } from "../shared/leagueAuthority.js";
+import { formatSeason } from "../shared/hundoFormat.js";
 import { teamColourClass, teamColourStyle } from "../shared/teamIdentity.js";
 import { TeamMark } from "./HundoUi.jsx";
 import LeagueRulesDropdown from "./LeagueRulesDropdown.jsx";
@@ -102,7 +104,7 @@ export function MatchupMenu({ league, session, onSelect }) {
   return <>
     {weeks.isSuccess && orderedWeeks.length === 0 ? <p className="hl-sidebar-state">No matchup schedule has been generated yet.</p> : <QueryState query={query} empty="No matchup week.">
       {week && <>
-        <p className="hl-sidebar-week">Week {week.sequence}</p>
+        <p className="hl-sidebar-week">{competitionWeek(week)}</p>
         <ul className="hl-sidebar-cards hl-sidebar-matchups">
           {week.matchups.map((matchup) => <li key={matchup.id}>
             <MatchupCard leagueId={league.id} seasonId={seasonId} week={week} matchup={matchup}
@@ -120,12 +122,12 @@ export function MatchupMenu({ league, session, onSelect }) {
     </QueryState>}
     {orderedWeeks.length > 0 && <nav className="hl-sidebar-week-navigation" aria-label="Matchup weeks">
       <button type="button" aria-label="Previous week" disabled={weekIndex <= 0 || selected.isFetching} onClick={() => changeWeek(-1)}><ChevronLeft aria-hidden="true" /></button>
-      <span role="status">Week {orderedWeeks[weekIndex]?.sequence}</span>
+      <span role="status">{competitionWeek(orderedWeeks[weekIndex])}</span>
       <button type="button" aria-label="Next week" disabled={weekIndex < 0 || weekIndex >= orderedWeeks.length - 1 || selected.isFetching} onClick={() => changeWeek(1)}><ChevronRight aria-hidden="true" /></button>
     </nav>}
     {seasonId && <label className="hl-sidebar-season">Season
       <select value={seasonId} onChange={(event) => setSelection({ season: event.target.value, week: null })}>
-        {seasons.data.map((season) => <option key={season.id} value={season.id}>{season.label}</option>)}
+        {seasons.data.map((season) => <option key={season.id} value={season.id}>{formatSeason(season.label)}</option>)}
       </select>
     </label>}
   </>;
@@ -174,7 +176,7 @@ export function DesktopSidebar({ league, leaguesQuery, links, descriptions, sess
             <Link to={routePaths.league(item.id)} aria-current={league?.id === item.id ? "true" : undefined} onClick={() => { writeLeaguePreference(item.id); setSubmenu(null); }}>
               <strong>{item.name}</strong><small>{leagueAuthorityLabel(item.membership)}</small>
             </Link></li>)}</ul>}
-        </QueryState><Link className="hl-sidebar-all" to={routePaths.leagues} onClick={() => setSubmenu(null)}>League access and invitations</Link>
+        </QueryState><Link className="hl-sidebar-all" to={routePaths.leagueAccess} onClick={() => setSubmenu(null)}>League access and invitations</Link>
       </div>}
     </div>
     <nav className="hl-sidebar-navigation" aria-label="Main navigation">

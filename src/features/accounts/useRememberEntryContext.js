@@ -17,7 +17,7 @@ export function useRememberEntryContext() {
     enabled: authenticated && product === "leago" });
   useEffect(() => {
     if (!authenticated) return;
-    if (product === "daily") rememberEntryPreference(userId, { product });
+    if (product === "daily" || product === "tourno") rememberEntryPreference(userId, { product });
     else if (product === "leago" && leagues.data?.some(league => league.id === leagueId)) {
       rememberEntryPreference(userId, { product, leagueId });
     }

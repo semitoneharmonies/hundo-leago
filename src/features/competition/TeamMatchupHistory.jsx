@@ -26,7 +26,7 @@ function historyRows(teamId, results, weeks) {
     rows.set(matchup.id, { week: result.week, matchup, result });
   }
   for (const week of weeks) {
-    if (week.status === "cancelled") continue;
+    if (week.status === "cancelled" || week.weekKey?.startsWith("playoff-")) continue;
     for (const matchup of week.matchups) {
       if ([matchup.homeTeam.id, matchup.awayTeam.id].includes(teamId) && !rows.has(matchup.id)) {
         rows.set(matchup.id, { week, matchup });
