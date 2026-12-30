@@ -22,4 +22,13 @@ describe("Daily user stripe paint", () => {
     expect(paint["--daily-stripe-size"]).toBe("32px 32px");
     expect(paint["--daily-stripe-repeat"]).toBe("repeat");
   });
+  it("paints Zebra with two colours and requires a third for Alpine", () => {
+    const zebra = dailyUserStripeStyle({ ...colours, patternTemplate: "zebra" });
+    expect(zebra["--daily-stripe-repeat"]).toBe("repeat-x");
+    expect(decodeURIComponent(zebra["--daily-stripe-image"])).toContain("#123456");
+    const alpine = { ...colours, patternTemplate: "alpine" };
+    expect(dailyUserStripeStyle(alpine)).toEqual({});
+    const paint = dailyUserStripeStyle({ ...alpine, tertiaryColour: "#abcdef" });
+    expect(decodeURIComponent(paint["--daily-stripe-image"])).toContain("#abcdef");
+  });
 });

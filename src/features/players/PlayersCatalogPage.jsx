@@ -172,7 +172,23 @@ function SortableColumnHeading({
   );
 }
 
-function HockeyStickIcon() {
+function CrossedSticksIcon() {
+  const stick = (
+    <>
+      <path
+        d="M3.45 3 14.65 18.55Q15.45 19.8 17.4 19.8"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.33"
+      />
+      <path
+        d="M14.25 17.3Q15.1 18.4 16.7 18.28L22.25 17.7Q23.5 17.6 23.35 19.35V20.35Q23.3 21.3 22.15 21.4L16.9 21.55Q14.6 21.5 13.45 19.1Z"
+        fill="currentColor"
+      />
+    </>
+  );
   return (
     <svg
       viewBox="0 0 24 24"
@@ -180,21 +196,8 @@ function HockeyStickIcon() {
       focusable="false"
       className="hl-hockey-stick"
     >
-      <path
-        d="M18.8 2.8 8.1 18.1c-.8 1.1-1.9 1.7-3.3 1.7H2.7"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2.5"
-      />
-      <path
-        d="m16.6 5.9 2.7 1.9M14.7 8.7l2.6 1.8"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.2"
-      />
+      <g transform="translate(24 0) scale(-1 1)">{stick}</g>
+      {stick}
     </svg>
   );
 }
@@ -877,7 +880,7 @@ export function PlayersCatalogPage() {
                           } favourites`}
                           onClick={() => toggleCompare(player)}
                         >
-                          <HockeyStickIcon />
+                          <CrossedSticksIcon />
                           <span>Favourites</span>
                         </button>
                         {!player.league.ownership &&

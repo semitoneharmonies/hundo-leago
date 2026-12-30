@@ -194,7 +194,8 @@ describe("account and team settings", () => {
     ).toBeInTheDocument();
     const templateSelect = screen.getByLabelText("Team template");
     expect(templateSelect).toHaveValue("even-two");
-    expect(templateSelect.options).toHaveLength(35);
+    expect(templateSelect.options).toHaveLength(108);
+    expect(templateSelect.querySelector('option[value="snowflakes"]')).toBeNull();
     expect(screen.getByLabelText("Colour 1")).toHaveValue("#16324f");
     expect(screen.getByLabelText("Colour 2")).toHaveValue("#f7f7f7");
     expect(screen.queryByLabelText("Colour 3")).not.toBeInTheDocument();
@@ -221,6 +222,24 @@ describe("account and team settings", () => {
       view.queryClient,
       "invalidateQueries"
     );
+    await view.user.selectOptions(screen.getByLabelText("Team template"), "grapevine");
+    expect(screen.getByRole("img", { name: "Grapevine preview using 3 colours" })).toBeInTheDocument();
+    await view.user.selectOptions(screen.getByLabelText("Team template"), "fern-fronds");
+    expect(screen.getByRole("img", { name: "Fern fronds preview using 2 colours" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Colour 3")).not.toBeInTheDocument();
+    await view.user.selectOptions(screen.getByLabelText("Team template"), "skate-marks");
+    expect(screen.getByRole("img", { name: "Skate marks preview using 2 colours" })).toBeInTheDocument();
+    await view.user.selectOptions(screen.getByLabelText("Team template"), "rinkside");
+    expect(screen.getByRole("img", { name: "Rinkside preview using 3 colours" })).toBeInTheDocument();
+    await view.user.selectOptions(screen.getByLabelText("Team template"), "shark-teeth");
+    expect(screen.getByRole("img", { name: /Shark teeth preview using 3 colours/i })).toBeInTheDocument();
+    expect(screen.getByLabelText("Colour 3")).toHaveValue("#f97316");
+    await view.user.selectOptions(screen.getByLabelText("Team template"), "tiger");
+    expect(screen.getByRole("img", { name: "Tiger preview using 2 colours" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Colour 3")).not.toBeInTheDocument();
+    await view.user.selectOptions(screen.getByLabelText("Team template"), "zebra");
+    expect(screen.getByRole("img", { name: "Zebra preview using 2 colours" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Colour 3")).not.toBeInTheDocument();
     await view.user.selectOptions(
       screen.getByLabelText("Team template"),
       "leopard"

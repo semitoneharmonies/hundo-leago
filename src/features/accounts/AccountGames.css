@@ -1,0 +1,76 @@
+.hl-account-games {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 8px;
+  width: min(100%, 540px);
+  margin-top: 18px;
+  container-type: inline-size;
+}
+
+.hl-account-games .hl-mini-games-links {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.hl-account-games .hl-mini-games-link {
+  padding: 10px 5%;
+}
+
+.hl-account-games .hl-tipjar-wordmark {
+  font-size: clamp(1.8rem, 10cqi, 3rem);
+}
+
+.hl-account-games .hl-tipjar-wordmark > sup {
+  font-family: "Segoe UI Symbol", "Apple Symbols", sans-serif;
+  font-variant-emoji: text;
+}
+
+.hl-account-game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: clamp(4.25rem, 16cqi, 5.5rem);
+  padding: 8px 2px;
+  border-radius: var(--hl-radius-md);
+  background:
+    linear-gradient(115deg, transparent 77%, var(--stripe) 77% 80%, transparent 80% 82%, var(--stripe) 82% 90%, transparent 90%),
+    var(--surface);
+  box-shadow: inset 0 0 0 1px var(--stripe);
+  font: 600 clamp(0.66rem, 2.4cqi, 0.8rem)/1.25 var(--hl-font-body);
+}
+
+.hl-account-game--daily {
+  --surface: #73306d;
+  --stripe: #cf8bc542;
+  --ink: #fff;
+}
+
+.hl-account-game--tourno {
+  --surface: #b4f241;
+  --stripe: #1c30241f;
+  --ink: #12251b;
+}
+
+.hl-account-games .hl-account-game,
+.hl-account-games .hl-account-game:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.hl-account-game__title {
+  font: 900 clamp(1rem, 6.2cqi, 2.1rem)/1 var(--hl-font-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.hl-account-games a:hover {
+  filter: brightness(1.08);
+}
+
+.hl-account-games a:focus-visible {
+  outline: 2px solid var(--hl-foreground, white);
+  outline-offset: 2px;
+}

@@ -121,8 +121,15 @@ describe("AccountHome", () => {
     renderWithProviders(<AccountHome />, {
       enableSession: true, config, sessionOptions: { fetchImpl: vi.fn(async () => noSession()) },
     });
-    expect(await screen.findByRole("link", { name: "Play Hundo Daily as a guest" })).toHaveAttribute("href", "/daily");
-    expect(screen.getByRole("link", { name: "Watch Hundo Tourno" })).toHaveAttribute("href", "/tourno");
+    const games = within(await screen.findByRole("navigation", { name: "Play or watch without signing in" }));
+    const links = games.getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/daily", "/tourno", "/games/tip-jar", "/games/mr-boni",
+    ]);
+    expect(links[0]).toHaveAccessibleName("Play Hundo Daily as a guest");
+    expect(links[1]).toHaveAccessibleName("Watch Hundo Tourno");
+    expect(links[2]).toHaveAccessibleName("Play Tip Jar");
+    expect(links[3]).toHaveAccessibleName("Play Mr. Boni");
   });
 
   it("reopens Tourno on a fresh visit with an existing session", async () => {

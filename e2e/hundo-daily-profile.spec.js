@@ -42,6 +42,33 @@ async function installProfile(page,options={}) {
   return {...state,state,releaseSave};
 }
 
+test("new stripe designs preview, save and reload with the right colour count", async ({ page }) => {
+  const { state } = await installProfile(page);
+  await page.goto("/daily/profile");
+  const picker = page.getByLabel("Stripe template");
+  await expect(picker.locator("option")).toHaveCount(109); // Includes None.
+  await expect(picker.locator('option[value="snowflakes"]')).toHaveCount(0);
+  for (const [template, count] of [
+    ["racing-stripes", 3], ["zebra", 2], ["alpine", 3], ["tiger", 2],
+    ["shark-teeth", 3], ["claw-marks", 2], ["northern-lights", 3],
+    ["rink-lines", 3], ["hockey-sticks", 3], ["rinkside", 3],
+    ["carbon-fibre", 2], ["pacific-sunset", 3], ["twin-rail", 2],
+    ["golden-laurel", 3], ["climbing-ivy", 2],
+  ]) {
+    await picker.selectOption(template);
+    await expect(page.locator('input[type="color"]')).toHaveCount(count);
+    const artwork = template === "twin-rail" ? /linear-gradient\(rgb\(/ : /data:image\/svg/;
+    await expect(page.locator(".hdp-preview-bar .hd-user-stripes")).toHaveCSS("background-image", artwork);
+    await page.getByRole("button", { name: "Save stripes" }).click();
+    await expect(page.getByText("Stripes saved.")).toBeVisible();
+    expect(state.appearance.patternTemplate).toBe(template);
+    expect(state.appearance.tertiaryColour).toBe(count === 3 ? "#8acfb0" : null);
+    await page.reload();
+    await expect(picker).toHaveValue(template);
+    await expect(page.locator('input[type="color"]')).toHaveCount(count);
+  }
+});
+
 test("an unset Daily profile loads read-only with None and a plain preview",async({page},testInfo)=>{
   const {state}=await installProfile(page);
   await page.goto("/daily/profile");

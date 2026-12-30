@@ -15,6 +15,7 @@ import {
   requestEmailVerification,
   requestPasswordReset,
 } from "./accountApi.js";
+import "./AccountGames.css";
 
 function safeMessage(error, fallback) {
   return error?.name === "ApiError" ? error.message : fallback;
@@ -429,9 +430,17 @@ export function AccountHome() {
         <p className="hl-eyebrow">Private fantasy hockey</p>
         <h1 id="accounts-title">Hundo Leago</h1>
         <p>Sign in to your league, or create a manager account.</p>
-        <Link className="hl-button" to={routePaths.daily}>Play Hundo Daily as a guest</Link>
-        <Link className="hl-button" to={routePaths.tourno}>Watch Hundo Tourno</Link>
-        <MiniGamesLinks publicGames className="hl-button hl-button--primary" />
+        <nav className="hl-account-games" aria-label="Play or watch without signing in">
+          <Link className="hl-account-game hl-account-game--daily" to={routePaths.daily} aria-label="Play Hundo Daily as a guest">
+            <span className="hl-account-game__title">Hundo Daily</span>
+            <span>Play as a guest</span>
+          </Link>
+          <Link className="hl-account-game hl-account-game--tourno" to={routePaths.tourno} aria-label="Watch Hundo Tourno">
+            <span className="hl-account-game__title">Hundo Tourno</span>
+            <span>Watch games</span>
+          </Link>
+          <MiniGamesLinks publicGames className="hl-button hl-button--primary" />
+        </nav>
         <p>No account needed. Play a mini game and try the Hundo Leago leaderboards.</p>
       </header>
       {stagingResetReceipt && (
