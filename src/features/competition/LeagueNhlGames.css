@@ -1,0 +1,84 @@
+.hl-nhl-switch {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  justify-self: start;
+  width: min(100%, 296px);
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid #30425c;
+  border-radius: 10px;
+  background: #070e1b;
+}
+.hl-nhl-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px;
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #b6c7df;
+  font: 600 .8rem/1.2 var(--hl-font-body);
+  cursor: pointer;
+}
+.hl-nhl-switch button:hover { background: #142644; }
+.hl-nhl-switch button[aria-pressed="true"] { background: #20477e; border-color: #588cce; color: white; }
+.hl-nhl-switch button:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 1px; }
+.hl-nhl-board {
+  --hds-paper: var(--hl-foreground);
+  --hds-dim: #aabbd2;
+  --hds-border: #2a3a53;
+  --hds-orchid: #a7caff;
+  --hds-body: var(--hl-font-body);
+  --hds-display: var(--hl-font-display);
+  min-width: 0;
+  container-type: inline-size;
+  background: var(--hl-card);
+  border: 1px solid var(--hds-border);
+  border-radius: 10px;
+  font: 400 .875rem/1.45 var(--hl-font-body);
+  font-variant-numeric: tabular-nums;
+}
+.hl-nhl-board > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 12px clamp(10px, 3cqi, 28px);
+  border-bottom: 1px solid var(--hds-border);
+  font-weight: 600;
+}
+.hl-nhl-board > header span { font-size: .7rem; color: var(--hds-dim); font-weight: 400; }
+.hl-nhl-message { padding: 14px; margin: 0; font-size: .8rem; color: #c6d5e9; }
+.hl-dashboard-matchup .hl-nhl-switch {
+  width: calc(100% - 20px);
+  margin: 0 10px 10px;
+  flex: none;
+  container-type: inline-size;
+}
+.hl-dashboard-matchup .hl-nhl-board {
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: 65dvh;
+  scrollbar-width: thin;
+}
+.hl-dashboard-matchup .hl-nhl-board > header { padding-block: 4px 10px; font-size: .775rem; }
+.hl-dashboard-matchup .hdg-games .hdg-row { min-height: 54px; padding-block: 7px; }
+@container (max-width: 265px) {
+  .hl-nhl-switch button { font-size: .72rem; }
+  .hl-nhl-switch button svg { display: none; }
+  .hl-nhl-board > header span { display: none; }
+  .hl-nhl-board .hdg-games .hdg-row { padding-inline: 6px; grid-template-columns: minmax(58px,1fr) auto 18px; }
+  .hl-nhl-board .hdg-match { gap: 4px; }
+  .hl-nhl-board .hdg-status { font-size: .68rem; }
+}
+@media (max-width: 600px) {
+  .hl-competition-page > .hl-nhl-switch { width: 100%; }
+  .hl-nhl-switch button { min-height: 44px; }
+}

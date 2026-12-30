@@ -4,7 +4,6 @@
 .matchStatus{display:flex;align-items:center;justify-self:end;gap:7px;padding-right:5px}
 .matchBadge{padding:5px 8px;border-radius:6px;background:var(--raised);color:var(--subtle);
   font:500 11px/1.3 var(--hl-font-mono);text-transform:uppercase;letter-spacing:.5px}
-.matchStatus .matchShort{display:none}
 .matchStatus>svg{color:var(--hl-accent);flex:none}
 .schedule .match[aria-expanded=true]{background:var(--strip);border-color:var(--accent-border);border-radius:6px 6px 0 0}
 .match[aria-expanded=true] .matchStatus>svg{transform:rotate(180deg)}
@@ -14,10 +13,11 @@
 .goalList,.goalNotice{margin:0 0 10px;padding:0 14px;border:1px solid var(--line);border-top:none;
   background:var(--navy);border-radius:0 0 6px 6px}
 .goalNotice{padding:14px;font-size:13px;color:var(--subtle)}
-.goalList{list-style:none}
+.goalList{list-style:none;padding-block:12px}
 .goalList li{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(44px,auto);gap:14px;
-  align-items:center;padding:11px 0;font-size:14px}
-.goalList li+li{border-top:1px solid var(--line)}
+  align-items:center;font-size:14px}
+.goalList li+li{margin-top:10px}
+.goalList li[data-period-break="true"]{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
 .goalList .flag{display:block}
 .goalPlayers{overflow-wrap:anywhere;line-height:1.4}
 .goalPlayers small{display:block;margin-top:2px;color:var(--subtle);font-size:12px}
@@ -45,10 +45,8 @@
   .match .country,.match strong{font-size:12px;gap:5px;white-space:nowrap}
   .match .flag,.goalList .flag{width:21px;height:14px}
   .match .matchBadge{font-size:9px;padding:3px}
-  .matchStatus .matchLong{display:none}
-  .matchStatus .matchShort{display:inline}
   .matchStatus{padding-right:2px;gap:2px}
-  .goalList{padding:0 10px}
+  .goalList{padding-inline:10px}
   .goalList li{grid-template-columns:auto minmax(0,1fr) auto;gap:2px 9px;font-size:13px}
   .goalList li>[role=img],.goalList li>:nth-child(2){grid-row:1 / 3}
   .goalList li strong{grid-area:1 / 3;font-size:14px}
@@ -62,7 +60,7 @@
   .match .matchBadge{padding:3px 4px}
 }
 @container ht-schedule (max-width:315px){
-  .schedule .match{grid-template-columns:26% 1fr 44px 1fr 11%}
+  .schedule .match{grid-template-columns:24% 1fr 44px 1fr 14%}
   .match .country{gap:3px;font-size:11px}
   .match .stage{padding-left:0;font-size:8px}
   .match .matchBadge{font-size:8px;padding:3px 2px}

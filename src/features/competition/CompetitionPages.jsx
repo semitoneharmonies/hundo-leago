@@ -14,6 +14,7 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { SCORING_CATEGORIES, scoringWeight } from "../../shared/scoringCategories.js";
 import { ScoringStatGuide } from "../../components/ScoringStatGuide.jsx";
 import { MatchupGameProgress } from "./MatchupGameProgress.jsx";
+import { LeagueNhlGames, MatchupViewSwitch } from "./LeagueNhlGames.jsx";
 import { LiveScoringStatus } from './LiveScoringStatus.jsx';
 import { matchupGameProgressQuery } from "./matchupGameProgressQueries.js";
 import { MatchupScheduleDetails } from "./MatchupScheduleDetails.jsx";
@@ -316,6 +317,18 @@ export function LegacyMatchupsRedirect() {
 export function LeagueMatchupsPage() {
   const { leagueId } = useParams();
   const context = useCompetitionContext(leagueId);
+  const [selection] = useSearchParams();
+  if (selection.get("view") === "games") {
+    return <CompetitionGate context={context} title="Matchups">
+      <MatchupViewSwitch/>
+      <LeagueNhlGames leagueId={leagueId} httpClient={context.session.httpClient}/>
+      <p className="hl-page-backlink"><Link to={routePaths.league(leagueId) + "?view=games"}>Back to dashboard</Link></p>
+    </CompetitionGate>;
+  }
+  return <FantasyMatchups leagueId={leagueId} context={context}/>;
+}
+
+function FantasyMatchups({ leagueId, context }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const canPreviewSample = ["local", "staging"].includes(context.session.appEnv);
   const showSample = canPreviewSample && searchParams.get("sample") === "completed-week";
@@ -426,6 +439,7 @@ export function LeagueMatchupsPage() {
 
   return (
     <CompetitionGate context={gateContext} title="Matchups">
+      <MatchupViewSwitch/>
       {canPreviewSample && (
         <Surface className="hl-matchup-sample-notice">
           <div>

@@ -1,4 +1,5 @@
 import { MatchupCard } from "../../components/MatchupCard.jsx";
+import { LeagueNhlGames, MatchupViewSwitch } from "../competition/LeagueNhlGames.jsx";
 import { competitionWeek } from "../competition/competitionWeek.js";
 import { PlayoffLink } from "../competition/Playoffs.jsx";
 import "./LeagueDashboard.css";
@@ -20,7 +21,7 @@ import {
   CalendarDays,
   ShieldCheck,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { routePaths } from "../../app/routePaths.js";
 import { PlayerName } from '../players/PlayerName.jsx';
@@ -118,11 +119,15 @@ function DashboardHeading({ to, action, ...heading }) {
   return to ? <Link className="hl-dashboard-header-link" to={to} aria-labelledby={heading.id}>{content}</Link> : content;
 }
 
-function MatchupScoreboard({ leagueId, seasonId, teams, week, managedTeam, httpClient, isPending, error, playoffs }) {
+function MatchupScoreboard({ leagueId, seasonId, teams, week, managedTeam, httpClient, isPending, error, playoffs, games }) {
   return <Surface className="hl-dashboard-matchup" aria-labelledby="dashboard-matchup-title">
+    {games ? <PanelHeading title="Today’s games" id="dashboard-matchup-title"
+      action={<TextLink to={routePaths.leagueMatchups(leagueId) + "?view=games"}>All games</TextLink>}/> :
     <PanelHeading eyebrow="League matchups" title={week ? competitionWeek(week) : isPending || error ? "Current competition" : "No current matchup week"}
       description={week ? dateRange(week.startsAtMs, week.endsAtMs) : undefined}
-      id="dashboard-matchup-title" action={<TextLink to={routePaths.leagueMatchups(leagueId)}>All matchups</TextLink>} />
+      id="dashboard-matchup-title" action={<TextLink to={routePaths.leagueMatchups(leagueId)}>All matchups</TextLink>} />}
+    {seasonId && <MatchupViewSwitch/>}
+    {games ? <LeagueNhlGames leagueId={leagueId} httpClient={httpClient} dashboard/> : <>
     <PlayoffLink playoffs={playoffs} leagueId={leagueId} />
     {isPending ? <LoadingBlock>Loading the current matchup week…</LoadingBlock>
       : error ? <ErrorBlock error={error} fallback="The current matchup week could not be loaded." />
@@ -137,6 +142,7 @@ function MatchupScoreboard({ leagueId, seasonId, teams, week, managedTeam, httpC
         {week.matchups.length === 0 && <EmptyBlock title="No pairings this week" />}
         {week.byes.map((bye) => <p className="hl-inline-notice" key={bye.id}>{bye.team.name} has a bye.</p>)}
       </>}
+    </>}
   </Surface>;
 }
 
@@ -1111,6 +1117,7 @@ function dashboardRoster(workspace) {
 
 export function LeagueDashboard({ league, teams, session }) {
   const leagueId = league.id;
+  const [params] = useSearchParams();
   const realtime = useRealtime();
   const seasonId = league.currentSeason?.id || null;
   const commissioner = hasCommissionerAuthority(league.membership);
@@ -1123,6 +1130,7 @@ export function LeagueDashboard({ league, teams, session }) {
         ({ currentManager }) => currentManager?.userId === session.user.id
       ) || null;
   const enabled = Boolean(seasonId);
+  const games = enabled && params.get("view") === "games";
 
   const currentWeek = useQuery({
     ...currentMatchupWeekQuery(
@@ -1130,7 +1138,7 @@ export function LeagueDashboard({ league, teams, session }) {
       leagueId,
       seasonId || "pending"
     ),
-    enabled,
+    enabled: enabled && !games,
     refetchInterval: 60_000,
   });
   const week = currentWeek.data?.week || null;
@@ -1174,7 +1182,7 @@ export function LeagueDashboard({ league, teams, session }) {
   const panelQueries = useQueries({
     queries: [
       ...(enabled ? dashboardTeamQueries(session.httpClient, leagueId, teams) : []),
-      ...(enabled ? dashboardMatchupQueries(session.httpClient, leagueId, seasonId, week) : []),
+      ...(enabled && !games ? dashboardMatchupQueries(session.httpClient, leagueId, seasonId, week) : []),
       ...(commissioner ? [
         leagueMembershipsQuery(session.httpClient, leagueId),
         invitableUsersQuery(session.httpClient, leagueId),
@@ -1182,7 +1190,8 @@ export function LeagueDashboard({ league, teams, session }) {
       ...(platformAdministrator ? [adminUsersQuery(session.httpClient)] : []),
     ],
   });
-  const initialPending = (enabled && [currentWeek, standings, auctions, trades, activity].some((query) => query.isPending))
+  const initialPending = (enabled && !games && currentWeek.isPending)
+    || (enabled && [standings, auctions, trades, activity].some((query) => query.isPending))
     || (enabled && Boolean(managedTeam) && roster.isPending)
     || panelQueries.some((query) => query.isPending);
   const readinessScope = `${session.user.id}:${leagueId}:${seasonId || "none"}`;
@@ -1265,7 +1274,7 @@ export function LeagueDashboard({ league, teams, session }) {
 
       <div className={`hl-dashboard__hero${commissioner ? " hl-dashboard__hero--commissioner" : ""}`}>
         <MatchupScoreboard leagueId={leagueId} seasonId={seasonId} teams={teams} week={week}
-          playoffs={standings.data?.playoffs}
+          playoffs={standings.data?.playoffs} games={games}
           managedTeam={managedTeam} httpClient={session.httpClient}
           isPending={enabled && currentWeek.isPending} error={currentWeek.error} />
         {commissioner ? (

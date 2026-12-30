@@ -8,7 +8,7 @@ test('live score corrections, official replacement, day stats and all categories
   const score = page.locator('.hl-matchup-score__team > b').first();
   const status = page.locator('.hl-live-scoring-status');
   await expect(score).toHaveText('1.00');
-  await expect(status).toContainText('Provisional scores');
+  await expect(status).toContainText('Live scores');
   await expect(page.locator('.hl-matchup-player--home').first().locator('.hl-matchup-stat:not([title="Games played in this matchup"])')).toHaveCount(13);
   await page.getByRole('button', { name: 'Simulate corrected', exact: true }).click();
   await page.clock.fastForward(119_000);
@@ -17,7 +17,7 @@ test('live score corrections, official replacement, day stats and all categories
   await expect(score).toHaveText('0.60');
   await page.getByRole('switch', { name: 'Daily statistics' }).click();
   await expect(score).toHaveText('0.60');
-  await expect(status).toContainText('Provisional scores');
+  await expect(status).toContainText('Live scores');
   await page.getByRole('switch', { name: 'Daily statistics' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('provisional-scores.png'), fullPage: false });

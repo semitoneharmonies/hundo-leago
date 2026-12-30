@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); focusManager.setFocused(undefined); vi.useRealTimer
 describe('provisional matchup score presentation', () => {
   it('identifies provisional scores and their actual update time', () => {
     render(<LiveScoringStatus live={live} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Provisional scores');
+    expect(screen.getByRole('status')).toHaveTextContent('Live scores');
     expect(screen.getByRole('status')).toHaveTextContent('Final stats may adjust these scores.');
     expect(screen.getByRole('status').querySelector('time')).toHaveAttribute('dateTime', '2026-11-19T02:30:00.000Z');
   });

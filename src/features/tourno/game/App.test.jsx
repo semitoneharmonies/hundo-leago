@@ -17,12 +17,18 @@ const rows=()=>within(screen.getByRole('list',{name:'Goals in order'})).getAllBy
 it('keeps a game open across polls, with ordered assists, flags, running score and period clocks',()=>{
   const {rerender}=render(show(live))
   expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  expect(toggle()).toHaveAccessibleName(/Norway 0 at Czechia 1 · Live/)
+  expect(within(toggle()).getByTitle('Away')).toHaveTextContent('Norway')
+  expect(within(toggle()).getByTitle('Home')).toHaveTextContent('Czechia')
+  expect(toggle()).toHaveTextContent('0 @ 1')
+  expect(within(toggle()).getByText('Live')).toBeVisible()
   fireEvent.click(toggle())
   expect(toggle().getAttribute('aria-expanded')).toBe('true')
   expect(rows()).toHaveLength(1)
   expect(rows()[0].textContent).toContain('Adam Benák')
   expect(rows()[0].textContent).toContain('Vladimír Dravecký, Petr Tomek')
   expect(rows()[0].textContent).toContain('P201:15')
+  expect(rows()[0]).toHaveTextContent('0–1')
   expect(within(rows()[0]).getByRole('img',{name:'Czechia'})).toBeTruthy()
   rerender(show({...live,awayScore:1,goals:[first,second]}))
   expect(rows()[1].textContent).toContain('Unassisted')
@@ -35,9 +41,25 @@ it('keeps a game open across polls, with ordered assists, flags, running score a
   expect(screen.queryByText('Goal details are pending.')).toBeNull()
 })
 
+it('separates scoring periods once, skipping empty periods and grouping consecutive goals',()=>{
+  const {rerender}=render(show(live))
+  fireEvent.click(toggle())
+  const breaks=()=>rows().map(row=>row.dataset.periodBreak==='true')
+  expect(breaks()).toEqual([false])
+  const opener={...first,period:1}
+  rerender(show({...live,homeScore:2,awayScore:2,goals:[
+    opener,{...first,homeScore:2},{...second,period:2,homeScore:2},{...second,homeScore:2,awayScore:2}
+  ]}))
+  expect(breaks()).toEqual([false,true,false,true])
+  rerender(show({...live,awayScore:1,goals:[opener,second]}))
+  expect(breaks()).toEqual([false,true])
+})
+
 it('handles scheduled, scoreless, overtime and shootout games without inventing a scorer',()=>{
   const {rerender}=render(show(null))
   expect(screen.queryByRole('button',{name:/Goals/})).toBeNull()
+  expect(screen.getByText('@')).toBeVisible()
+  expect(screen.queryByText('Live')).toBeNull()
   rerender(show({status:'live',homeScore:0,awayScore:0}))
   fireEvent.click(toggle())
   expect(screen.getByText('No goals yet.')).toBeTruthy()
@@ -46,7 +68,10 @@ it('handles scheduled, scoreless, overtime and shootout games without inventing 
   rerender(show({...live,status:'final',homeScore:2,awayScore:1,goals:[first,second],shootoutWinner:'CZE'}))
   expect(rows()).toHaveLength(3)
   expect(rows()[2].textContent).toContain('Shootout winner')
-  expect(rows()[2].textContent).toContain('2–1')
+  expect(rows()[2].dataset.periodBreak).toBe('true')
+  expect(toggle()).toHaveAccessibleName(/Norway 1 at Czechia 2 · Final/)
+  expect(screen.queryByText('Live')).toBeNull()
+  expect(rows()[2].textContent).toContain('1–2')
 })
 
 it('opens one game at a time and clears the selection when changing dates',()=>{

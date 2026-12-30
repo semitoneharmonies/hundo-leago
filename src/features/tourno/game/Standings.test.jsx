@@ -12,14 +12,25 @@ const home={id:'home',name:'North',points:1.25,bank:95,spent:5,remaining:1,roste
 const away={id:'away',name:'South',points:1,bank:96,spent:4,remaining:1,
   roster:[{...player,id:'b',name:'Other Skater',price:4,goals:0,assists:1,points:1}]}
 
-function view(members=[home,away],code='AABB1234'){
+function view(members=[home,away],code='AABB1234',changes={}){
   const room={code,phase:'locked',title:'Test',me:home.id,members,now:0,received:Date.now(),
     games:[{id:'G01'}],finals:0,rules:defaultRules(),bank:{rounds:[{after:20,name:'Quarterfinals'}]},
-    ranked:members.map((m,i)=>({...m,rank:i+1}))}
+    ranked:members.map((m,i)=>({...m,rank:i+1})),...changes}
   return <Room room={room} event={{countries:{CAN:'Canada'}}}/>
 }
 const row=name=>screen.getByRole('button',{name})
 const roster=name=>screen.getByRole('group',{name:name+' roster'})
+
+it('keeps the room headline in away @ home order and labels live games once',()=>{
+  const game={id:'G01',away:'USA',home:'CAN',result:{status:'live',awayScore:1,homeScore:3}}
+  const {rerender}=render(view(undefined,undefined,{games:[game],provisional:1}))
+  expect(screen.getByRole('heading',{name:/USA 1 @ 3 CAN · Live/})).toBeVisible()
+  expect(screen.queryByText(/Provisional/)).toBeNull()
+  const final={...game,id:'G02',result:{...game.result,status:'final'}}
+  rerender(view(undefined,undefined,{games:[game,final],provisional:1,finals:1}))
+  expect(screen.getByRole('heading',{name:/USA 1 @ 3 CAN · Final/})).toBeVisible()
+  expect(screen.getByText('Live points')).toBeVisible()
+})
 
 it('opens each roster directly below its own manager and closes it independently',()=>{
   render(view())

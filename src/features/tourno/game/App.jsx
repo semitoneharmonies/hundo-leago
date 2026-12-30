@@ -1,5 +1,6 @@
 import {useState,useEffect,useRef,useId} from 'react'
 import {ArrowRight, CalendarDays, X, Clock3, ChevronDown} from 'lucide-react'
+import {GameScore,LiveLabel} from '../../../components/GameLabels.jsx'
 import {ManagerIdentity} from './ManagerIdentity'
 import {Flag} from './Flag'
 import {Arena} from './Arena'
@@ -28,8 +29,8 @@ function GoalLog({result,countries}){
   if(!homeScore&&!awayScore)return <p className="goalNotice">No goals yet.</p>
   if(!goals)return <p className="goalNotice">Goal details are pending.</p>
   return <ol className="goalList" aria-label="Goals in order">
-    {goals.map(({team,scorer,assists,period,seconds,homeScore,awayScore})=>
-      <li key={period+'-'+seconds}>
+    {goals.map(({team,scorer,assists,period,seconds,homeScore,awayScore},index)=>
+      <li key={period+'-'+seconds} data-period-break={index>0&&goals[index-1].period!==period}>
         <span role="img" aria-label={countries[team]}><Flag team={team}/></span>
         <div className="goalPlayers"><b>{scorer}</b>
           <small>{assists.length?<>{assists.length===1?'Assist':'Assists'} · {assists.join(', ')}</>:'Unassisted'}</small>
@@ -38,11 +39,11 @@ function GoalLog({result,countries}){
           <span>{period<4?'P'+period:period===4?'OT':(period-3)+'OT'}</span>
           {String(Math.floor(seconds/60)).padStart(2,'0')}:{String(seconds%60).padStart(2,'0')}
         </span>
-        <strong>{homeScore}–{awayScore}</strong>
+        <strong>{awayScore}–{homeScore}</strong>
       </li>)}
-    {shootoutWinner&&<li>
+    {shootoutWinner&&<li data-period-break={goals.length>0}>
       <span role="img" aria-label={countries[shootoutWinner]}><Flag team={shootoutWinner}/></span>
-      <b>Shootout winner</b><span className="goalTime">SO</span><strong>{homeScore}–{awayScore}</strong>
+      <b>Shootout winner</b><span className="goalTime">SO</span><strong>{awayScore}–{homeScore}</strong>
     </li>}
   </ol>
 }
@@ -50,23 +51,22 @@ function GoalLog({result,countries}){
 function GameRow({game:g,countries,open,toggle}){
   const id=useId()
   const result=g.result
-  const status=result?.status==='live'?'Provisional':'Final'
+  const live=result?.status==='live'
+  const status=live?'Live':'Final'
   const row=<>
     <span className="stage">{g.stage}<small>{tv(g.time)}</small></span>
-    <span className="country"><b>{countries[g.home]||'TBD'}</b><em>{g.home||'TBD'}</em><Flag team={g.home}/></span>
-    <strong>{result?result.homeScore+' – '+result.awayScore:'vs'}</strong>
-    <span className="country"><Flag team={g.away}/><b>{countries[g.away]||'TBD'}</b><em>{g.away||'TBD'}</em></span>
+    <span className="country" title="Away"><b>{countries[g.away]||'TBD'}</b><em>{g.away||'TBD'}</em><Flag team={g.away}/></span>
+    <GameScore result={result}/>
+    <span className="country" title="Home"><Flag team={g.home}/><b>{countries[g.home]||'TBD'}</b><em>{g.home||'TBD'}</em></span>
     <span className="matchStatus">
-      <span className="matchBadge">{result?.status==='live'
-        ?<><span className="matchLong">Provisional</span><span className="matchShort">Live</span></>
-        :result?'Final':g.id}</span>
+      <span className="matchBadge">{live?<LiveLabel/>:result?status:g.id}</span>
       {result&&<ChevronDown size={16} aria-hidden="true"/>}
     </span>
   </>
   if(!result)return <div className="match">{row}</div>
   return <>
     <button className="match" type="button" aria-expanded={open} aria-controls={id} onClick={toggle}
-      aria-label={g.stage+' · '+tv(g.time)+' · '+countries[g.home]+' '+result.homeScore+', '+countries[g.away]+' '+result.awayScore+' · '+status+' · Goals'}>
+      aria-label={g.stage+' · '+tv(g.time)+' · '+countries[g.away]+' '+result.awayScore+' at '+countries[g.home]+' '+result.homeScore+' · '+status+' · Goals'}>
       {row}
     </button>
     <div id={id} hidden={!open}>{open&&<GoalLog result={result} countries={countries}/>}</div>

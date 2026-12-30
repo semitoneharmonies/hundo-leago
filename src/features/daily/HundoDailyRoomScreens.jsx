@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { DailySlateGames } from "./DailySlateGames.jsx";
-import { Gavel, Plus } from "lucide-react";
+import { DailyGames } from "./DailyGames.jsx";
+import { CalendarDays, Gavel, ListOrdered, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { routePaths } from "../../app/routePaths.js";
 import { DailyScoreRoster, StatsCollectionLegend } from "./DailyScoreRoster.jsx";
@@ -252,6 +253,9 @@ function standingsMargin(members, viewerId, finished, winners) {
 }
 
 export function DailyScoreboard({ room, viewer }) {
+  const [showGames, setShowGames] = useState(false);
+  const panelId = useId();
+  const now = dailyNow();
   const members = [...room.members].sort((a,b) => (b.points ?? -Infinity) - (a.points ?? -Infinity));
   const mine = members.find(member => member.id === viewer?.id);
   const finished = room.phase === "finished";
@@ -264,14 +268,28 @@ export function DailyScoreboard({ room, viewer }) {
     <DailyScoreRoster member={mine} room={room} now={dailyNow()}/></div>;
   return <div className={"hds-skin hds-results" + (finished ? " hds-final" : "")}>
     {finished && winners.length > 0 && <DailyWinnerBanner winners={winners} roomName={room.name}/>}
-    {!finished && <header className="hds-standings-title"><h2>Room standings</h2><DailySlateGames games={room.games}/></header>}
-    {finished && <DailySlateGames games={room.games}/>}
+    <header className="hds-standings-title">
+      <div className="hdg-switch" role="group" aria-label="Room view">
+        <button type="button" aria-pressed={!showGames} aria-controls={panelId + "-standings"} onClick={() => setShowGames(false)}>
+          <ListOrdered size={17} aria-hidden="true"/>Standings
+        </button>
+        <button type="button" aria-pressed={showGames} aria-controls={panelId + "-games"} onClick={() => setShowGames(true)}>
+          <CalendarDays size={16} aria-hidden="true"/>Games
+        </button>
+      </div>
+      {showGames ? <h2 className="hdg-date">NHL games{room.date && <time dateTime={room.date}>{slateDayLabel(room.date)}</time>}</h2>
+        : <>{!finished && <h2 className="hds-visually-hidden">Room standings</h2>}<DailySlateGames games={room.games} label={null}/></>}
+    </header>
     {!finished && <DailyLiveScoring live={room.live}/>}
-    <div className="hds-scorebook"><section className="hds-rankings hds-pane" aria-label={finished ? "Final standings" : "Room standings"}>
+    <div className="hds-scorebook"><section id={panelId + "-standings"} hidden={showGames} className="hds-rankings hds-pane" aria-label={finished ? "Final standings" : "Room standings"}>
       {finished && <h2>Final standings</h2>}
       <StatsCollectionLegend/>
       <DailyStandingsTable room={room} viewer={viewer}/>
       {margin && <p className="hds-margin">{margin}</p>}
-    </section><DailyScoreRoster member={mine} capBonusRatePercent={room.capBonusRatePercent} room={room} now={dailyNow()}/></div>
+    </section>
+    <section id={panelId + "-games"} hidden={!showGames} className="hdg-panel hds-pane" aria-label="NHL games">
+      <DailyGames games={room.games} finished={finished} now={now}/>
+    </section>
+    <DailyScoreRoster member={mine} capBonusRatePercent={room.capBonusRatePercent} room={room} now={now}/></div>
   </div>;
 }

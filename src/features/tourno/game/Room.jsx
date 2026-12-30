@@ -12,6 +12,7 @@ import {Flag} from './Flag'
 import {SkaterLeaders} from './SkaterLeaders'
 import {RoomInvite} from './RoomInvite'
 import {Modal,Schedule} from './App'
+import {GameScore,LiveLabel} from '../../../components/GameLabels.jsx'
 
 function clock(room,until,now){
   const n=Math.ceil(biddingTimeLeft(room,until,now)/1000)
@@ -301,6 +302,7 @@ function Board({room:r,event}){
   const leaders=<SkaterLeaders room={r} countries={event.countries}/>
   const {goal,assist,defenceBonus,playoffMultiplier,medalMultiplier}=r.rules
   const latest=r.games.filter(g=>g.result).at(-1)
+  const latestLive=latest?.result.status==='live'
   return <>
     <div className="boardGrid ht-results">
     {!compact&&leaders}
@@ -308,9 +310,10 @@ function Board({room:r,event}){
     <div className="standingsArea">
     <section className="card controls">
       <div className="line">
-        <div><div className="kicker">{r.complete?'Tournament complete':r.finals+' of '+r.games.length+' final'+(r.provisional?' · Provisional points':'')}</div>
+        <div><div className="kicker">{r.complete?'Tournament complete':r.finals+' of '+r.games.length+' final'}
+          {!r.complete&&r.provisional>0&&!latestLive&&<LiveLabel>Live points</LiveLabel>}</div>
           <h2>{r.complete?r.ranked.filter(m=>m.rank===1).map(m=>m.name).join(' & ')+' · '+r.ranked[0].points.toFixed(2)+' pts':
-            latest?latest.home+' '+latest.result.homeScore+' – '+latest.result.awayScore+' '+latest.away+' · '+(latest.result.status==='final'?'Final':'In progress'):'Rosters locked'}</h2></div>
+            latest?<>{latest.away} <GameScore result={latest.result}/> {latest.home} · {latestLive?<LiveLabel/>:'Final'}</>:'Rosters locked'}</h2></div>
         {r.complete&&<Trophy size={34} className="accent"/>}
       </div>
       <progress max={r.games.length} value={r.finals} aria-label="Final games"/>

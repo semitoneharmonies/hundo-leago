@@ -1,0 +1,22 @@
+.hl-game-live {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  color: #6cf1bd;
+  white-space: nowrap;
+  text-transform: none;
+}
+.hl-game-live::before {
+  content: "";
+  width: clamp(5px, .55em, 8px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #55f4a6;
+  box-shadow: 0 0 4px #55f4a6ad, 0 0 9px #55f4a666;
+}
+.hl-game-at {
+  font-size: .85em;
+  font-weight: 500;
+  color: #aabbd2;
+  vertical-align: .08em;
+}
